@@ -7,7 +7,7 @@
 
 <!-- PWA Manifest & Theme -->
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#168f86">
+<meta name="theme-color" content="#315b46">
 
 <!-- Apple PWA & iOS Optimierungen -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -912,6 +912,7 @@ textarea{
   }
 }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
 <body>
@@ -1941,16 +1942,10 @@ textarea{
 const STORAGE =
   "veranstaltungskalender_v2_events";
 
-const ADMIN_SESSION =
-  "veranstaltungskalender_admin_session";
-
-const ADMIN_CODE =
-  "Margid-01";
-
-// GitHub Konfiguration mit dem Token
-const GITHUB_TOKEN = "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";
-const GITHUB_REPO = "appfabrik/veranstaltungskalender";
-const GITHUB_BRANCH = "main";
+const SUPABASE_URL = "https://zgxczxdyuzfywkyyfeyl.supabase.co";
+const SUPABASE_KEY = "sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let currentAdmin = null;
 
 let currentDate =
   new Date();
