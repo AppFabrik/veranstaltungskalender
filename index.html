@@ -136,19 +136,19 @@ async function loadCategories(){
 async function loadEvents(){
  const source=currentAdmin?"events":"public_events";
  let query=db.from(source).select(currentAdmin?"*,event_categories(name,color)":"*").order("start_at",{ascending:true});
- if(!currentAdmin)query=query.gte("start_at",new Date(Date.now()-86400000).toISOString());
  const {data,error}=await query;
  if(error)throw error;events=data||[];renderEvents();
 }
 function renderEvents(){
  const search=$("searchInput").value.trim().toLocaleLowerCase("de");
  const cat=$("categoryFilter").value,period=$("periodFilter").value;
+ const selectedCategory=categories.find(x=>x.id===cat);
  const now=Date.now();
  const list=events.filter(e=>{
   const c=categories.find(x=>x.id===e.category_id);
   const categoryName=e.category_name||e.event_categories?.name||c?.name||"";
   const text=[e.title,e.organizer,e.location,e.description,categoryName].join(" ").toLocaleLowerCase("de");
-  return (!search||text.includes(search))&&(!cat||e.category_id===cat)&&(period==="all"||new Date(e.start_at).getTime()>=now-86400000)&&(!e.is_cancelled||currentAdmin);
+  return (!search||text.includes(search))&&(!cat||e.category_id===cat||categoryName===selectedCategory?.name)&&(period==="all"||new Date(e.start_at).getTime()>=now-86400000)&&(!e.is_cancelled||currentAdmin);
  });
  $("eventCount").textContent=events.filter(e=>e.status==="published"||!currentAdmin).length;
  $("sideCount").textContent=events.filter(e=>e.status==="published"||!currentAdmin).length;
@@ -242,7 +242,7 @@ async function saveSettings(e){
 function applyIdentity(){const i=settings.site_identity;if(!i)return;document.title=i.title||"Heimburg | Veranstaltungskalender";const title=document.querySelector(".brand-name");if(title)title.textContent="HEIMBURG";const desc=document.querySelector(".hero-copy");if(desc&&i.description)desc.textContent=i.description;}
 async function loadSettings(){const {data,error}=await db.from("calendar_settings").select("key,value").eq("is_public",true);if(error)return;for(const row of data||[])settings[row.key]=row.value;applyIdentity()}
 async function init(){
- try{await loadCategories();await restoreSession();await loadSettings();await loadEvents();$("categoryCards").querySelectorAll("[data-cat]").forEach(b=>{if(!categories.some(c=>c.name===b.dataset.cat))b.hidden=true});}
+ try{$("heroDay").textContent=String(new Date().getFullYear());await loadCategories();await restoreSession();await loadSettings();await loadEvents();$("categoryCards").querySelectorAll("[data-cat]").forEach(b=>{if(!categories.some(c=>c.name===b.dataset.cat))b.hidden=true});}
  catch(err){console.error(err);$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
 }
 init();
