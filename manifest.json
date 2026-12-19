@@ -1,7 +1,7 @@
 {
   "id": "./",
   "name": "Veranstaltungskalender Heimburg",
-  "short_name": "Heimburg",
+  "short_name": "Heimburg veranstaltet",
   "description": "Veranstaltungen und Vereinsleben in Heimburg",
   "lang": "de-DE",
   "start_url": "./",
