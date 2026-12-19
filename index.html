@@ -170,14 +170,34 @@ async function loadCategories(){
  if(error)throw error;categories=data||[];fillCategorySelects();
 }
 function slugifyCategory(value){return value.toLocaleLowerCase("de").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
-function resetCategoryForm(){ $("categoryId").value="";$("categoryName").value="";$("categoryDescription").value="";$("categoryColor").value="#315b46";$("categoryOrder").value=String(categories.length*10);$("categorySave").textContent="Kategorie speichern"; }
+function resetCategoryForm(){ $("categoryId").value="";$("categoryName").value="";$("categoryDescription").value="";$("categoryColor").value="#315b46";$("categoryOrder").value=String((allCategoryCache.length?Math.max(...allCategoryCache.map(c=>Number(c.sort_order)||0)):0)+10);$("categorySave").textContent="Kategorie speichern"; }
+let allCategoryCache=[];
+async function normalizeCategoryOrder(list){
+ const ordered=list.slice();
+ for(let i=0;i<ordered.length;i++){
+  const desired=(i+1)*10;
+  if(Number(ordered[i].sort_order)!==desired){
+   const {error}=await db.from("event_categories").update({sort_order:desired}).eq("id",ordered[i].id);
+   if(error)throw error;
+  }
+ }
+}
 async function renderCategoryAdmin(){
  const target=$("categoryAdminList");if(!target)return;
- const {data,error}=await db.from("event_categories").select("id,name,slug,description,color,sort_order,is_active").order("sort_order");
+ const {data,error}=await db.from("event_categories").select("id,name,slug,description,color,sort_order,is_active").order("sort_order",{ascending:true}).order("name",{ascending:true});
  if(error){target.innerHTML='<div class="notice error">Kategorien konnten nicht geladen werden: '+esc(error.message)+'</div>';return;}
- const all=(data||[]).slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
- target.innerHTML=all.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Kategorie</th><th>Reihenfolge</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>'+all.map(c=>'<tr><td><strong><span class="category-dot" style="background:'+esc(c.color)+'"></span> '+esc(c.name)+'</strong><br><span style="color:var(--muted)">'+esc(c.description||"")+'</span></td><td>'+Number(c.sort_order||0)+'</td><td><span class="pill '+(c.is_active?'':'archived')+'">'+(c.is_active?'Aktiv':'Inaktiv')+'</span></td><td><div class="table-actions"><button class="btn btn-quiet btn-small" data-cat-edit="'+esc(c.id)+'">Bearbeiten</button>'+(c.is_active?'<button class="btn btn-quiet btn-small" data-cat-off="'+esc(c.id)+'">Deaktivieren</button>':'<button class="btn btn-primary btn-small" data-cat-on="'+esc(c.id)+'">Reaktivieren</button>')+'</div></td></tr>').join("")+'</tbody></table></div>':'<div class="empty-state">Noch keine Kategorien vorhanden.</div>';
+ const all=(data||[]).slice().sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)||String(a.name).localeCompare(String(b.name),"de"));
+ allCategoryCache=all;
+ target.innerHTML=all.length?'<div class="admin-sub" style="margin-bottom:12px">Mit ↑ und ↓ kannst du die Reihenfolge direkt ändern. Die Nummern werden danach automatisch eindeutig neu vergeben.</div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Nr.</th><th>Kategorie</th><th>Sortierung</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>'+all.map((c,index)=>'<tr><td><strong>'+String(index+1)+'</strong></td><td><strong><span class="category-dot" style="background:'+esc(c.color)+'"></span> '+esc(c.name)+'</strong><br><span style="color:var(--muted)">'+esc(c.description||"")+'</span></td><td>'+Number(c.sort_order||0)+'</td><td><span class="pill '+(c.is_active?'':'archived')+'">'+(c.is_active?'Aktiv':'Inaktiv')+'</span></td><td><div class="table-actions"><button type="button" class="btn btn-quiet btn-small" data-cat-up="'+esc(c.id)+'" '+(index===0?'disabled':'')+' aria-label="Nach oben">↑</button><button type="button" class="btn btn-quiet btn-small" data-cat-down="'+esc(c.id)+'" '+(index===all.length-1?'disabled':'')+' aria-label="Nach unten">↓</button><button type="button" class="btn btn-quiet btn-small" data-cat-edit="'+esc(c.id)+'">Bearbeiten</button>'+(c.is_active?'<button type="button" class="btn btn-quiet btn-small" data-cat-off="'+esc(c.id)+'">Deaktivieren</button>':'<button type="button" class="btn btn-primary btn-small" data-cat-on="'+esc(c.id)+'">Reaktivieren</button>')+'</div></td></tr>').join("")+'</tbody></table></div>':'<div class="empty-state">Noch keine Kategorien vorhanden.</div>';
  target.querySelectorAll("[data-cat-edit]").forEach(b=>b.addEventListener("click",()=>{const c=all.find(x=>x.id===b.dataset.catEdit);if(!c)return;$("categoryId").value=c.id;$("categoryName").value=c.name;$("categoryDescription").value=c.description||"";$("categoryColor").value=/^#[0-9a-f]{6}$/i.test(c.color||"")?c.color:"#315b46";$("categoryOrder").value=String(c.sort_order||0);$("categorySave").textContent="Änderungen speichern";$("categoryName").focus();}));
+ async function moveCategory(id,direction){
+  const from=all.findIndex(x=>x.id===id),to=from+direction;if(from<0||to<0||to>=all.length)return;
+  const reordered=all.slice();[reordered[from],reordered[to]]=[reordered[to],reordered[from]];
+  try{await normalizeCategoryOrder(reordered);await loadCategories();await renderCategoryAdmin();toast("Kategorienreihenfolge gespeichert.");}
+  catch(err){toast("Reihenfolge konnte nicht gespeichert werden: "+err.message);}
+ }
+ target.querySelectorAll("[data-cat-up]").forEach(b=>b.addEventListener("click",()=>moveCategory(b.dataset.catUp,-1)));
+ target.querySelectorAll("[data-cat-down]").forEach(b=>b.addEventListener("click",()=>moveCategory(b.dataset.catDown,1)));
  target.querySelectorAll("[data-cat-off]").forEach(b=>b.addEventListener("click",async()=>{const c=all.find(x=>x.id===b.dataset.catOff);if(!c||!confirm("Kategorie „"+c.name+"“ deaktivieren? Bestehende Veranstaltungen bleiben erhalten."))return;const {error}=await db.from("event_categories").update({is_active:false}).eq("id",c.id);if(error){toast(error.message);return;}await loadCategories();await renderCategoryAdmin();toast("Kategorie deaktiviert.");}));
  target.querySelectorAll("[data-cat-on]").forEach(b=>b.addEventListener("click",async()=>{const c=all.find(x=>x.id===b.dataset.catOn);if(!c||!confirm("Kategorie „"+c.name+"“ wieder aktivieren? Sie erscheint danach erneut bei öffentlichen Einreichungen."))return;const {error}=await db.from("event_categories").update({is_active:true}).eq("id",c.id);if(error){toast(error.message);return;}await loadCategories();await renderCategoryAdmin();toast("Kategorie reaktiviert.");}));
  resetCategoryForm();
@@ -185,8 +205,8 @@ async function renderCategoryAdmin(){
 async function saveCategory(ev){
  ev.preventDefault();const name=$("categoryName").value.trim(),id=$("categoryId").value;
  if(!name)return;
- const payload={name,slug:slugifyCategory(name),description:$("categoryDescription").value.trim()||null,color:$("categoryColor").value,sort_order:Number($("categoryOrder").value)||0,is_active:true};
- try{const q=id?db.from("event_categories").update(payload).eq("id",id):db.from("event_categories").insert(payload);const {error}=await q;if(error)throw error;await loadCategories();renderCategoryAdmin();toast(id?"Kategorie aktualisiert.":"Kategorie angelegt.");}
+ const payload={name,slug:slugifyCategory(name),description:$("categoryDescription").value.trim()||null,color:$("categoryColor").value,sort_order:id?(Number($("categoryOrder").value)||10):((allCategoryCache.length?Math.max(...allCategoryCache.map(c=>Number(c.sort_order)||0)):0)+10),is_active:true};
+ try{const q=id?db.from("event_categories").update(payload).eq("id",id):db.from("event_categories").insert(payload);const {error}=await q;if(error)throw error;await loadCategories();await renderCategoryAdmin();toast(id?"Kategorie aktualisiert.":"Kategorie angelegt.");}
  catch(err){toast(err.message||"Kategorie konnte nicht gespeichert werden.");}
 }
 async function loadPublicArchive(){
