@@ -3264,32 +3264,22 @@ function validatePublicRegistration(){
 }
 
 
-function submitPublicRegistration(event){
-
-  event.preventDefault();
-
-  if(!validatePublicRegistration()) return false;
-
-  const form = document.getElementById("publicRegistrationForm");
-  const submitButton = form.querySelector('button[type="submit"]');
-
-  if(submitButton){
-    submitButton.disabled = true;
-    submitButton.textContent = "📩 Wird übermittelt …";
-  }
-
-  HTMLFormElement.prototype.submit.call(form);
-
-  setTimeout(() => {
-    closeModal("publicRegistrationModal");
-    document.getElementById("thankYouModal").classList.add("open");
-    form.reset();
-    if(submitButton){
-      submitButton.disabled = false;
-      submitButton.textContent = "📩 Veranstaltung anmelden";
-    }
-  }, 900);
-
+async function submitPublicRegistration(event){
+  event.preventDefault(); if(!validatePublicRegistration()) return false;
+  const form=document.getElementById("publicRegistrationForm"),button=form.querySelector('button[type="submit"]');
+  button.disabled=true;button.textContent="Wird übermittelt …";
+  try {
+    const v=id=>document.getElementById(id).value.trim();
+    const {data:cat}=await db.from("event_categories").select("id").eq("name",v("publicCategory")).maybeSingle();
+    const date=v("publicDate"),endDate=v("publicEndDate");
+    const payload={title:v("publicTitle"),organizer:v("publicName"),description:v("publicDescription"),category_id:cat?.id||null,location:v("publicLocation"),
+      start_at:new Date(date+"T"+v("publicStart")+":00").toISOString(),
+      end_at:endDate?new Date(endDate+"T"+(v("publicEnd")||"23:59")+":00").toISOString():(v("publicEnd")?new Date(date+"T"+v("publicEnd")+":00").toISOString():null),
+      website_url:v("publicWebsite")||null,submitter_name:v("publicCreator"),submitter_email:v("publicEmail"),status:"pending"};
+    const {error}=await db.from("events").insert(payload);if(error)throw error;
+    closeModal("publicRegistrationModal");document.getElementById("thankYouModal").classList.add("open");form.reset();
+  } catch(error) {console.error(error);showToast("Übermittlung fehlgeschlagen. Bitte später erneut versuchen.");}
+  finally {button.disabled=false;button.textContent="📩 Veranstaltung anmelden";}
   return false;
 }
 
