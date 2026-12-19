@@ -911,8 +911,107 @@ textarea{
     font-size:16px;
   }
 }
+
+/* HEIMBURG-ADMIN-DASHBOARD */
+.admin-dashboard{width:min(1120px,100%);max-height:94vh;overflow:auto;background:#f6f1e7;border:1px solid #d9d0bf;border-radius:24px;box-shadow:0 28px 80px #10281d55}
+.admin-shell{display:grid;grid-template-columns:235px 1fr;min-height:620px}
+.admin-sidebar{background:#244534;color:#fff;padding:26px 18px;display:flex;flex-direction:column;gap:8px}
+.admin-brand{font:800 19px/1.2 Georgia,serif;padding:5px 10px 24px;border-bottom:1px solid #ffffff2a;margin-bottom:12px}
+.admin-brand small{display:block;font:600 10px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.7;margin-bottom:7px}
+.admin-nav{display:flex;align-items:center;gap:11px;width:100%;text-align:left;border:0;border-radius:11px;background:transparent;color:#e9eee8;padding:12px;font-weight:650}
+.admin-nav:hover,.admin-nav.active{background:#ffffff1b;color:#fff}
+.admin-sidebar .admin-logout{margin-top:auto;border:1px solid #ffffff40}
+.admin-main{padding:30px;overflow:auto}
+.admin-welcome{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px}
+.admin-welcome h2{font:700 29px Georgia,serif;margin:0 0 7px;color:#244534}
+.admin-welcome p{margin:0;color:#6b756a}
+.admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0 26px}
+.admin-stat{background:#fffdf8;border:1px solid #e1d8c8;border-radius:16px;padding:18px;box-shadow:0 5px 18px #283e2c0c}
+.admin-stat span{display:block;color:#718071;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.admin-stat strong{display:block;font:700 32px Georgia,serif;color:#244534;margin-top:8px}
+.admin-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.admin-tool{background:#fffdf8;border:1px solid #e1d8c8;border-radius:16px;padding:20px;text-align:left;color:#26392e;cursor:pointer;transition:.18s}
+.admin-tool:hover{transform:translateY(-2px);border-color:#315b46;box-shadow:0 9px 24px #283e2c14}
+.admin-tool .tool-icon{font-size:25px;display:block;margin-bottom:12px}
+.admin-tool strong{display:block;font:700 17px Georgia,serif;color:#244534;margin-bottom:5px}
+.admin-tool small{color:#718071;line-height:1.45}
+.admin-settings-form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.admin-settings-form .form-group{margin:0}
+.admin-settings-form .full{grid-column:1/-1}
+.admin-settings-form label{display:block;font-size:12px;font-weight:750;color:#607064;margin-bottom:6px}
+.admin-settings-form input,.admin-settings-form textarea{background:#fffdf8}
+.admin-settings-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:22px}
+.admin-checks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.admin-check{display:flex;gap:9px;align-items:center;background:#fffdf8;border:1px solid #e1d8c8;border-radius:11px;padding:12px}
+.admin-check input{width:auto}
+@media(max-width:760px){.admin-shell{grid-template-columns:1fr}.admin-sidebar{padding:14px;flex-direction:row;flex-wrap:wrap}.admin-brand{width:100%;padding:4px 8px 12px}.admin-sidebar .admin-logout{margin:0 0 0 auto}.admin-main{padding:18px}.admin-stats{grid-template-columns:1fr}.admin-settings-form,.admin-tools,.admin-checks{grid-template-columns:1fr}.admin-settings-form .full{grid-column:auto}}
+
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+/* ADMIN DASHBOARD & SEITENEINSTELLUNGEN */
+function showAdminDashboard(){
+ if(!isAdmin()){openAdminLogin();return;}
+ closeModal("adminModal");closeModal("adminReviewModal");closeModal("calendarSettingsModal");
+ document.getElementById("adminDashboardModal").classList.add("open");
+ loadDashboardStats();
+}
+async function loadDashboardStats(){
+ if(!isAdmin())return;
+ try{
+  const [pub,pend,all]=await Promise.all([
+   db.from("events").select("id",{count:"exact",head:true}).eq("status","published"),
+   db.from("events").select("id",{count:"exact",head:true}).eq("status","pending"),
+   db.from("events").select("id",{count:"exact",head:true})
+  ]);
+  if(pub.error)throw pub.error;if(pend.error)throw pend.error;if(all.error)throw all.error;
+  document.getElementById("dashPublished").textContent=pub.count??0;
+  document.getElementById("dashPending").textContent=pend.count??0;
+  document.getElementById("dashTotal").textContent=all.count??0;
+ }catch(e){console.error(e);showToast("Kennzahlen konnten nicht geladen werden.");}
+}
+async function openCalendarSettings(){
+ if(!isAdmin()){openAdminLogin();return;}
+ closeModal("adminDashboardModal");
+ try{
+  const {data,error}=await db.from("calendar_settings").select("key,value");
+  if(error)throw error;
+  const cfg={};(data||[]).forEach(row=>cfg[row.key]=row.value||{});
+  const identity=cfg.site_identity||{},appearance=cfg.appearance||{},contact=cfg.contact||{},legal=cfg.legal||{},sections=cfg.homepage_sections||{};
+  document.getElementById("settingTitle").value=identity.title||"";
+  document.getElementById("settingSubtitle").value=identity.subtitle||"";
+  document.getElementById("settingDescription").value=identity.description||"";
+  document.getElementById("settingAccent").value=appearance.accent_color||"#315b46";
+  document.getElementById("settingBackground").value=appearance.background_color||"#f6f1e7";
+  document.getElementById("settingEmail").value=contact.email||"";
+  document.getElementById("settingPhone").value=contact.phone||"";
+  document.getElementById("settingImprint").value=legal.imprint_url||"";
+  document.getElementById("settingPrivacy").value=legal.privacy_url||"";
+  document.getElementById("settingShowCalendar").checked=sections.show_calendar!==false;
+  document.getElementById("settingShowUpcoming").checked=sections.show_upcoming_events!==false;
+  document.getElementById("settingShowArchive").checked=sections.show_archive!==false;
+  document.getElementById("settingShowSubmit").checked=sections.show_submit_button!==false;
+  document.getElementById("calendarSettingsModal").classList.add("open");
+ }catch(e){console.error(e);showToast("Einstellungen konnten nicht geladen werden: "+(e.message||"Fehler"));showAdminDashboard();}
+}
+async function saveCalendarSettings(ev){
+ ev.preventDefault();if(!isAdmin()){showToast("Keine Berechtigung.");return;}
+ const values=[
+  {key:"site_identity",value:{title:document.getElementById("settingTitle").value.trim(),subtitle:document.getElementById("settingSubtitle").value.trim(),description:document.getElementById("settingDescription").value.trim()}},
+  {key:"appearance",value:{theme:"heimburg-green",accent_color:document.getElementById("settingAccent").value,background_color:document.getElementById("settingBackground").value}},
+  {key:"contact",value:{email:document.getElementById("settingEmail").value.trim(),phone:document.getElementById("settingPhone").value.trim()}},
+  {key:"legal",value:{imprint_url:document.getElementById("settingImprint").value.trim(),privacy_url:document.getElementById("settingPrivacy").value.trim()}},
+  {key:"homepage_sections",value:{show_calendar:document.getElementById("settingShowCalendar").checked,show_upcoming_events:document.getElementById("settingShowUpcoming").checked,show_archive:document.getElementById("settingShowArchive").checked,show_submit_button:document.getElementById("settingShowSubmit").checked}}
+ ];
+ try{
+  const {error}=await db.from("calendar_settings").upsert(values,{onConflict:"key"});if(error)throw error;
+  document.documentElement.style.setProperty("--accent",values[1].value.accent_color);
+  document.documentElement.style.setProperty("--bg",values[1].value.background_color);
+  document.body.style.background=values[1].value.background_color;
+  closeModal("calendarSettingsModal");showAdminDashboard();showToast("Seiteneinstellungen wurden gespeichert.");
+ }catch(e){console.error(e);showToast("Speichern fehlgeschlagen: "+(e.message||"Datenbankfehler"));}
+}
+
+</script>
 </head>
 
 <body>
@@ -3262,13 +3361,13 @@ async function submitPublicRegistration(event){
    ADMIN LOGIN
 --------------------------------- */
 
-function openAdminLogin(){if(isAdmin()){openAdminNew();return;}document.getElementById("adminEmail").value="";document.getElementById("adminCode").value="";document.getElementById("loginModal").classList.add("open");}
-async function loginAdmin(){const email=document.getElementById("adminEmail").value.trim(),password=document.getElementById("adminCode").value;if(!email||!password){showToast("Bitte E-Mail-Adresse und Passwort eingeben.");return;}const button=document.querySelector('#loginModal button.btn');if(button){button.disabled=true;button.textContent="Anmeldung läuft …";}try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin){await db.auth.signOut();throw Error("Dieses Konto ist nicht als Administrator freigeschaltet.");}currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");openAdminNew();}catch(e){console.error(e);showToast(e.message||"Anmeldung fehlgeschlagen.");}finally{if(button){button.disabled=false;button.textContent="Einloggen";}}}
+function openAdminLogin(){if(isAdmin()){showAdminDashboard();return;}document.getElementById("adminEmail").value="";document.getElementById("adminCode").value="";document.getElementById("loginModal").classList.add("open");}
+async function loginAdmin(){const email=document.getElementById("adminEmail").value.trim(),password=document.getElementById("adminCode").value;if(!email||!password){showToast("Bitte E-Mail-Adresse und Passwort eingeben.");return;}const button=document.querySelector('#loginModal button.btn');if(button){button.disabled=true;button.textContent="Anmeldung läuft …";}try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin){await db.auth.signOut();throw Error("Dieses Konto ist nicht als Administrator freigeschaltet.");}currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");showAdminDashboard();}catch(e){console.error(e);showToast(e.message||"Anmeldung fehlgeschlagen.");}finally{if(button){button.disabled=false;button.textContent="Einloggen";}}}
 async function logoutAdmin(){await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();showToast("Sie wurden abgemeldet.");}
 
 async function openAdminReview(){
   if(!isAdmin()){showToast("Bitte zuerst anmelden.");return;}
-  closeModal("adminModal");
+  closeModal("adminModal");closeModal("adminDashboardModal");
   document.getElementById("adminReviewModal").classList.add("open");
   const list=document.getElementById("adminReviewList");
   list.innerHTML="<p>Einreichungen werden geladen …</p>";
@@ -4143,5 +4242,65 @@ window.addEventListener('resize', sendHeightToParent);
 setInterval(sendHeightToParent, 400);
 </script>
 
+
+<div class="modal-backdrop" id="adminDashboardModal">
+ <div class="admin-dashboard">
+  <div class="admin-shell">
+   <aside class="admin-sidebar">
+    <div class="admin-brand"><small>Stadtleben & Termine</small>Heimburg verwalten</div>
+    <button class="admin-nav active" onclick="showAdminDashboard()">⌂ Übersicht</button>
+    <button class="admin-nav" onclick="openAdminReview()">▤ Einreichungen prüfen</button>
+    <button class="admin-nav" onclick="openAdminNew()">＋ Veranstaltung anlegen</button>
+    <button class="admin-nav" onclick="openCalendarSettings()">⚙ Seiteneinstellungen</button>
+    <button class="admin-nav admin-logout" onclick="logoutAdmin()">↪ Abmelden</button>
+   </aside>
+   <main class="admin-main">
+    <div class="admin-welcome"><div><h2>Willkommen im Verwaltungsbereich</h2><p>Hier verwaltest du Veranstaltungen und den öffentlichen Kalenderauftritt.</p></div><span>🌿</span></div>
+    <div class="admin-stats">
+     <div class="admin-stat"><span>Veröffentlichte Termine</span><strong id="dashPublished">–</strong></div>
+     <div class="admin-stat"><span>Zu prüfen</span><strong id="dashPending">–</strong></div>
+     <div class="admin-stat"><span>Insgesamt</span><strong id="dashTotal">–</strong></div>
+    </div>
+    <h3 style="font:700 20px Georgia,serif;color:#244534;margin:0 0 14px">Verwaltung</h3>
+    <div class="admin-tools">
+     <button class="admin-tool" onclick="openAdminReview()"><span class="tool-icon">📥</span><strong>Eingereichte Veranstaltungen</strong><small>Meldungen prüfen, bearbeiten, freigeben oder ablehnen.</small></button>
+     <button class="admin-tool" onclick="openAdminNew()"><span class="tool-icon">🗓️</span><strong>Veranstaltung anlegen</strong><small>Neue Termine direkt in den Kalender eintragen.</small></button>
+     <button class="admin-tool" onclick="openCalendarSettings()"><span class="tool-icon">🎨</span><strong>Seitengestaltung & Inhalte</strong><small>Titel, Beschreibung, Farben, Kontakt und sichtbare Bereiche bearbeiten.</small></button>
+     <button class="admin-tool" onclick="loadDashboardStats()"><span class="tool-icon">↻</span><strong>Übersicht aktualisieren</strong><small>Aktuelle Zahlen aus der Datenbank laden.</small></button>
+    </div>
+   </main>
+  </div>
+ </div>
+</div>
+<div class="modal-backdrop" id="calendarSettingsModal">
+ <div class="modal" style="width:min(850px,100%)">
+  <div class="modal-header"><h2>Seiteneinstellungen</h2><button class="close" onclick="closeModal('calendarSettingsModal')">×</button></div>
+  <div class="modal-body">
+   <p style="color:#68766b;margin-top:0">Änderungen werden in den Kalendereinstellungen gespeichert. Prüfe die Angaben vor dem Speichern.</p>
+   <form id="calendarSettingsForm" onsubmit="saveCalendarSettings(event)">
+    <div class="admin-settings-form">
+     <div class="form-group"><label for="settingTitle">Seitentitel</label><input id="settingTitle" maxlength="100"></div>
+     <div class="form-group"><label for="settingSubtitle">Untertitel</label><input id="settingSubtitle" maxlength="160"></div>
+     <div class="form-group full"><label for="settingDescription">Einleitung / Beschreibung</label><textarea id="settingDescription" rows="3"></textarea></div>
+     <div class="form-group"><label for="settingAccent">Akzentfarbe</label><input id="settingAccent" type="color" value="#315b46"></div>
+     <div class="form-group"><label for="settingBackground">Hintergrundfarbe</label><input id="settingBackground" type="color" value="#f6f1e7"></div>
+     <div class="form-group"><label for="settingEmail">Kontakt-E-Mail</label><input id="settingEmail" type="email"></div>
+     <div class="form-group"><label for="settingPhone">Telefon</label><input id="settingPhone"></div>
+     <div class="form-group"><label for="settingImprint">Link Impressum</label><input id="settingImprint" type="url" placeholder="https://…"></div>
+     <div class="form-group"><label for="settingPrivacy">Link Datenschutz</label><input id="settingPrivacy" type="url" placeholder="https://…"></div>
+     <div class="form-group full"><label>Auf der Startseite anzeigen</label>
+      <div class="admin-checks">
+       <label class="admin-check"><input id="settingShowCalendar" type="checkbox"> Kalender</label>
+       <label class="admin-check"><input id="settingShowUpcoming" type="checkbox"> Kommende Veranstaltungen</label>
+       <label class="admin-check"><input id="settingShowArchive" type="checkbox"> Veranstaltungsarchiv</label>
+       <label class="admin-check"><input id="settingShowSubmit" type="checkbox"> Veranstaltung anmelden</label>
+      </div>
+     </div>
+    </div>
+    <div class="admin-settings-actions"><button type="button" class="btn light" onclick="closeModal('calendarSettingsModal')">Abbrechen</button><button type="submit" class="btn">Einstellungen speichern</button></div>
+   </form>
+  </div>
+ </div>
+</div>
 </body>
 </html>
