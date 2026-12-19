@@ -972,8 +972,8 @@ async function applyCalendarSettings(){
   if(error)throw error;
   const cfg={};(data||[]).forEach(row=>cfg[row.key]=row.value||{});
   const identity=cfg.site_identity||{},appearance=cfg.appearance||{},sections=cfg.homepage_sections||{};
-  if(identity.title){document.title=identity.title;const first=document.querySelector(".hero-title > span:first-child");if(first)first.textContent=identity.title;}
-  const subtitle=document.querySelector(".hero-subtitle-small");if(subtitle&&identity.subtitle)subtitle.textContent=identity.subtitle;
+  if(identity.title){document.title=identity.title;const title=document.getElementById("heroMainTitleText");if(title)title.textContent=identity.title;}
+  const subtitle=document.getElementById("heroSubtitleText");if(subtitle&&identity.subtitle)subtitle.textContent=identity.subtitle;
   const heroText=document.querySelector(".hero p");if(heroText&&identity.description)heroText.textContent=identity.description;
   if(appearance.accent_color){document.documentElement.style.setProperty("--accent",appearance.accent_color);document.documentElement.style.setProperty("--accent-dark",appearance.accent_color);}
   if(appearance.background_color){document.documentElement.style.setProperty("--bg",appearance.background_color);document.body.style.background=appearance.background_color;}
@@ -1089,9 +1089,9 @@ async function saveCalendarSettings(ev){
               fill="#e86c79"
             />
           </svg>
-          Was ist los
+          <span id="heroMainTitleText">Was ist los</span>
         </span>
-        <span class="hero-subtitle-small">in Heimburg und Umgebung</span>
+        <span class="hero-subtitle-small" id="heroSubtitleText">in Heimburg und Umgebung</span>
       </h1>
 
       <p>
@@ -1108,7 +1108,7 @@ async function saveCalendarSettings(ev){
           Veranstaltung anmelden
         </button>
 
-        <button type="button" class="btn secondary" onclick="if(typeof openAdminLogin==='function'){openAdminLogin();}else{document.getElementById('loginModal').classList.add('open');}">
+        <button type="button" class="btn secondary" id="openAdminLoginButton" onclick="document.getElementById('loginModal').classList.add('open');">
           🔒 Verwaltung
         </button>
 
