@@ -1424,7 +1424,7 @@ textarea{
             </div>
 
             <div class="public-upload-info">
-              JPG, PNG, WEBP oder GIF · maximal 10 MB
+              JPG, PNG oder WEBP · maximal 5 MB
             </div>
 
           </div>
@@ -2004,7 +2004,7 @@ async function loadEvents(){
   try {
     const {data,error}=await db.from(currentAdmin ? "events" : "public_events").select("*").order("start_at");
     if(error) throw error;
-    events=(data||[]).map(r=>{const d=new Date(r.start_at),e=r.end_at?new Date(r.end_at):null;return {id:r.id,title:r.title||"",organizer:r.organizer||"",creatorName:r.submitter_name||"",email:r.submitter_email||"",date:isNaN(d)?"":d.toISOString().slice(0,10),endDate:e&&!isNaN(e)?e.toISOString().slice(0,10):"",start:isNaN(d)?"":d.toTimeString().slice(0,5),end:e&&!isNaN(e)?e.toTimeString().slice(0,5):"",category:r.category_name||"Sonstiges",location:r.location||"",description:r.description||"",image:r.image_path||"",website:r.website_url||"",cancelled:!!r.is_cancelled,cancelReason:r.cancel_reason||"",status:r.status||"pending"};});
+    events=(data||[]).map(r=>{const d=new Date(r.start_at),e=r.end_at?new Date(r.end_at):null;return {id:r.id,title:r.title||"",organizer:r.organizer||"",creatorName:r.submitter_name||"",email:r.submitter_email||"",date:isNaN(d)?"":d.toISOString().slice(0,10),endDate:e&&!isNaN(e)?e.toISOString().slice(0,10):"",start:isNaN(d)?"":d.toTimeString().slice(0,5),end:e&&!isNaN(e)?e.toTimeString().slice(0,5):"",category:r.category_name||"Sonstiges",location:r.location||"",description:r.description||"",image:r.image_path?(r.image_path.startsWith("http")?r.image_path:db.storage.from("event-images").getPublicUrl(r.image_path).data.publicUrl):"",website:r.website_url||"",cancelled:!!r.is_cancelled,cancelReason:r.cancel_reason||"",status:r.status||"pending"};});
   } catch(error) { console.error(error); events=[]; showToast("Kalenderdaten konnten nicht geladen werden."); }
   renderAll();
 }
@@ -3202,67 +3202,49 @@ function openPublicRegistration(){
 
 
 function validatePublicRegistration(){
-
-  const fileInput =
-    document.getElementById("publicImage");
-
-  if(fileInput && fileInput.files.length){
-
-    const file = fileInput.files[0];
-
-    const allowed = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif"
-    ];
-
-    if(!allowed.includes(file.type)){
-
-      showToast(
-        "Bitte nur JPG, PNG, WEBP oder GIF hochladen."
-      );
-
-      return false;
-
-    }
-
-    if(file.size > 10 * 1024 * 1024){
-
-      showToast(
-        "Das Bild darf maximal 10 MB groß sein."
-      );
-
-      return false;
-
-    }
-
+  const input=document.getElementById("publicImage");
+  if(input&&input.files.length){
+    const file=input.files[0],allowed=["image/jpeg","image/png","image/webp"];
+    if(!allowed.includes(file.type)){showToast("Bitte nur JPG, PNG oder WEBP hochladen.");return false;}
+    if(file.size>5*1024*1024){showToast("Das Bild darf maximal 5 MB groß sein.");return false;}
   }
-
   return true;
 }
 
-
 async function submitPublicRegistration(event){
-  event.preventDefault(); if(!validatePublicRegistration()) return false;
+  event.preventDefault();
+  if(!validatePublicRegistration())return false;
   const form=document.getElementById("publicRegistrationForm"),button=form.querySelector('button[type="submit"]');
   button.disabled=true;button.textContent="Wird übermittelt …";
-  try {
+  let uploadedPath=null;
+  try{
     const v=id=>document.getElementById(id).value.trim();
-    const {data:cat}=await db.from("event_categories").select("id").eq("name",v("publicCategory")).maybeSingle();
+    const {data:cat,error:catError}=await db.from("event_categories").select("id").eq("name",v("publicCategory")).maybeSingle();
+    if(catError)throw catError;
+    const file=document.getElementById("publicImage").files[0];
+    let imagePath=null;
+    if(file){
+      const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":"webp";
+      uploadedPath="submissions/"+crypto.randomUUID()+"."+ext;
+      const {error:uploadError}=await db.storage.from("event-images").upload(uploadedPath,file,{contentType:file.type,upsert:false});
+      if(uploadError)throw uploadError;
+      imagePath=uploadedPath;
+    }
     const date=v("publicDate"),endDate=v("publicEndDate");
-    const payload={title:v("publicTitle"),organizer:v("publicName"),description:v("publicDescription"),category_id:cat?.id||null,location:v("publicLocation"),
-      start_at:new Date(date+"T"+v("publicStart")+":00").toISOString(),
-      end_at:endDate?new Date(endDate+"T"+(v("publicEnd")||"23:59")+":00").toISOString():(v("publicEnd")?new Date(date+"T"+v("publicEnd")+":00").toISOString():null),
-      website_url:v("publicWebsite")||null,submitter_name:v("publicCreator"),submitter_email:v("publicEmail"),status:"pending"};
-    const {error}=await db.from("events").insert(payload);if(error)throw error;
+    const start=new Date(date+"T"+v("publicStart"));
+    const end=endDate?new Date(endDate+"T"+(v("publicEnd")||"23:59")):(v("publicEnd")?new Date(date+"T"+v("publicEnd")):null);
+    if(Number.isNaN(start.getTime()))throw new Error("Bitte ein gültiges Datum und eine Beginnzeit angeben.");
+    const payload={title:v("publicTitle"),organizer:v("publicName"),description:v("publicDescription"),category_id:cat?.id||null,location:v("publicLocation"),start_at:start.toISOString(),end_at:end&&!Number.isNaN(end.getTime())?end.toISOString():null,image_path:imagePath,website_url:v("publicWebsite")||null,submitter_name:v("publicCreator"),submitter_email:v("publicEmail"),status:"pending"};
+    const {error}=await db.from("events").insert(payload);
+    if(error)throw error;
     closeModal("publicRegistrationModal");document.getElementById("thankYouModal").classList.add("open");form.reset();
-  } catch(error) {console.error(error);showToast("Übermittlung fehlgeschlagen. Bitte später erneut versuchen.");}
-  finally {button.disabled=false;button.textContent="📩 Veranstaltung anmelden";}
+  }catch(error){
+    console.error(error);
+    if(uploadedPath)await db.storage.from("event-images").remove([uploadedPath]);
+    showToast("Übermittlung fehlgeschlagen: "+(error.message||"Bitte später erneut versuchen."));
+  }finally{button.disabled=false;button.textContent="📩 Veranstaltung anmelden";}
   return false;
 }
-
-
 
 /* ---------------------------------
    ADMIN LOGIN
