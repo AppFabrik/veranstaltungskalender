@@ -1946,6 +1946,7 @@ const SUPABASE_URL = "https://zgxczxdyuzfywkyyfeyl.supabase.co";
 const SUPABASE_KEY = "sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentAdmin = null;
+const ADMIN_SESSION = "supabase_calendar_session";
 
 let currentDate =
   new Date();
@@ -2012,32 +2013,11 @@ const demoEvents = [
 --------------------------------- */
 
 async function loadEvents(){
-  try{
-    const response = await fetch('events.json?' + new Date().getTime(), {
-      cache: "no-store"
-    });
-    
-    if(response.ok){
-      const data = await response.json();
-      if(Array.isArray(data)){
-        events = data;
-      } else {
-        events = demoEvents;
-      }
-    } else {
-      events = demoEvents;
-    }
-  }catch(error){
-    console.log("Konnte events.json nicht laden, nutze Fallback", error);
-    events = demoEvents;
-  }
-
-  events = events.map(event => ({
-    ...event,
-    cancelled: event.cancelled === true,
-    cancelReason: event.cancelReason || ""
-  }));
-
+  try {
+    const {data,error}=await db.from(currentAdmin ? "events" : "public_events").select("*").order("start_at");
+    if(error) throw error;
+    events=(data||[]).map(r=>{const d=new Date(r.start_at),e=r.end_at?new Date(r.end_at):null;return {id:r.id,title:r.title||"",organizer:r.organizer||"",creatorName:r.submitter_name||"",email:r.submitter_email||"",date:isNaN(d)?"":d.toISOString().slice(0,10),endDate:e&&!isNaN(e)?e.toISOString().slice(0,10):"",start:isNaN(d)?"":d.toTimeString().slice(0,5),end:e&&!isNaN(e)?e.toTimeString().slice(0,5):"",category:r.category_name||"Sonstiges",location:r.location||"",description:r.description||"",image:r.image_path||"",website:r.website_url||"",cancelled:!!r.is_cancelled,cancelReason:r.cancel_reason||"",status:r.status||"pending"};});
+  } catch(error) { console.error(error); events=[]; showToast("Kalenderdaten konnten nicht geladen werden."); }
   renderAll();
 }
 
@@ -2046,64 +2026,16 @@ async function loadEvents(){
    DIREKTE GITHUB SYNCHRONISATION (EVENTS.JSON)
 --------------------------------- */
 
-async function saveEventsToGitHub(allEvents) {
-  showToast("💾 Speichere events.json...");
-  
-  // Lokal sofort abspeichern, damit die Ansicht direkt flüssig bleibt
-  localStorage.setItem(STORAGE, JSON.stringify(allEvents));
-
-  const path = "events.json";
-  const url = `https://api.github.com/repos/${GITHUB_REPO}/contents/${path}`;
-
+async function saveEventsToGitHub(allEvents){
   try {
-    let sha = null;
-    const getRes = await fetch(url + "?" + new Date().getTime(), {
-      headers: {
-        "Authorization": `token ${GITHUB_TOKEN}`,
-        "Accept": "application/vnd.github.v3+json"
-      }
-    });
-    
-    if (getRes.ok) {
-      const fileData = await getRes.json();
-      sha = fileData.sha;
+    for(const e of allEvents){
+      const {data:cat}=await db.from("event_categories").select("id").eq("name",e.category).maybeSingle();
+      const payload={title:e.title,organizer:e.organizer,description:e.description||"",category_id:cat?.id||null,location:e.location,start_at:new Date(e.date+"T"+(e.start||"00:00")+":00").toISOString(),end_at:e.endDate?new Date(e.endDate+"T"+(e.end||"23:59")+":00").toISOString():null,image_path:e.image||null,website_url:e.website||null,submitter_name:e.creatorName||e.organizer,submitter_email:e.email||"",status:e.status||"published",is_cancelled:!!e.cancelled,cancel_reason:e.cancelReason||""};
+      if(/^[0-9a-f-]{36}$/i.test(e.id||""))payload.id=e.id;
+      const {error}=await db.from("events").upsert(payload); if(error)throw error;
     }
-
-    const jsonString = JSON.stringify(allEvents, null, 2);
-    const base64Content = btoa(unescape(encodeURIComponent(jsonString)));
-
-    const putBody = {
-      message: "Update events.json via Admin Dashboard",
-      content: base64Content,
-      branch: GITHUB_BRANCH
-    };
-    
-    if (sha) {
-      putBody.sha = sha;
-    }
-
-    const putRes = await fetch(url, {
-      method: "PUT",
-      headers: {
-        "Authorization": `token ${GITHUB_TOKEN}`,
-        "Content-Type": "application/json",
-        "Accept": "application/vnd.github.v3+json"
-      },
-      body: JSON.stringify(putBody)
-    });
-
-    if (putRes.ok) {
-      showToast("✅ Erfolgreich auf GitHub gespeichert!");
-      setTimeout(loadEvents, 1500);
-    } else {
-      const errJson = await putRes.json();
-      console.warn("GitHub API Hinweis:", errJson);
-      showToast("⚠️ Lokal gespeichert.");
-    }
-  } catch (err) {
-    console.warn("Netzwerkfehler abgefangen:", err);
-    showToast("✅ Lokal gespeichert! (Änderungen aktiv).");
-  }
+    await loadEvents(); showToast("Änderungen in Supabase gespeichert."); return true;
+  } catch(error) { console.error(error); showToast("Speichern fehlgeschlagen: "+(error.message||"Supabase-Fehler")); return false; }
 }
 
 
@@ -2195,13 +2127,7 @@ function isPast(event){
 }
 
 
-function isAdmin(){
-
-  return sessionStorage.getItem(
-    ADMIN_SESSION
-  ) === "true";
-
-}
+function isAdmin(){ return !!currentAdmin; }
 
 
 function showToast(message){
@@ -3374,91 +3300,21 @@ function submitPublicRegistration(event){
 --------------------------------- */
 
 function openAdminLogin(){
-
-  if(isAdmin()){
-
-    openAdminNew();
-
-    return;
-
-  }
-
-
-  document.getElementById(
-    "adminCode"
-  ).value = "";
-
-
-  document
-    .getElementById(
-      "loginModal"
-    )
-    .classList.add("open");
-
+  if(isAdmin()){openAdminNew();return;}
+  document.getElementById("adminCode").value="";
+  document.getElementById("loginModal").classList.add("open");
 }
-
-
-function loginAdmin(){
-
-  const code =
-    document
-      .getElementById(
-        "adminCode"
-      )
-      .value;
-
-
-  if(code === ADMIN_CODE){
-
-    sessionStorage.setItem(
-      ADMIN_SESSION,
-      "true"
-    );
-
-
-    closeModal(
-      "loginModal"
-    );
-
-
-    showToast(
-      "Verwaltungsbereich geöffnet."
-    );
-
-
-    openAdminNew();
-
-  }else{
-
-    showToast(
-      "Der Zugangscode ist falsch."
-    );
-
-  }
-
+async function loginAdmin(){
+  const email=prompt("Administrator-E-Mail-Adresse:");
+  const password=document.getElementById("adminCode").value;
+  if(!email||!password){showToast("Bitte E-Mail und Passwort eingeben.");return;}
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error){showToast("Anmeldung fehlgeschlagen.");return;}
+  const {data:admin}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();
+  if(!admin){await db.auth.signOut();showToast("Keine Administratorberechtigung.");return;}
+  currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");openAdminNew();
 }
-
-
-function logoutAdmin(){
-
-  sessionStorage.removeItem(
-    ADMIN_SESSION
-  );
-
-
-  closeModal(
-    "adminModal"
-  );
-
-
-  showToast(
-    "Sie wurden abgemeldet."
-  );
-
-
-  renderAll();
-
-}
+async function logoutAdmin(){await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();showToast("Sie wurden abgemeldet.");}
 
 
 /* ---------------------------------
