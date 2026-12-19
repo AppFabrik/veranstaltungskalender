@@ -1108,7 +1108,7 @@ async function saveCalendarSettings(ev){
           Veranstaltung anmelden
         </button>
 
-        <button class="btn secondary" onclick="openAdminLogin()">
+        <button type="button" class="btn secondary" onclick="if(typeof openAdminLogin==='function'){openAdminLogin();}else{document.getElementById('loginModal').classList.add('open');}">
           🔒 Verwaltung
         </button>
 
