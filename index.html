@@ -15,7 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--forest:#183c32;--forest-2:#244f42;--cream:#f5f2e9;--paper:#fffdf8;--ink:#202a25;--muted:#718078;--line:#e4e6dc;--orange:#d98a50;--orange-light:#f5e4d4;--shadow:0 18px 55px rgba(25,49,39,.09);--radius:22px}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--ink);font-family:"DM Sans",sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}.shell{width:min(1180px,calc(100% - 44px));margin:auto}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--ink);font-family:"DM Sans",sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}.shell{width:min(1180px,calc(100% - 44px));margin:auto}
 .topline{height:8px;background:linear-gradient(90deg,var(--orange) 0 18%,var(--forest) 18% 100%)}
 header{position:sticky;top:0;z-index:20;background:rgba(245,242,233,.94);backdrop-filter:blur(16px);border-bottom:1px solid rgba(24,60,50,.09)}
 .nav{height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;align-items:center;gap:13px}.brand-mark{width:45px;height:45px;border-radius:15px;background:var(--forest);display:grid;place-items:center;color:#fff}.brand-mark svg{width:25px}.brand-name{font-family:Manrope,sans-serif;font-weight:800;font-size:17px;letter-spacing:-.5px}.brand-sub{display:block;color:var(--muted);font-size:11px;letter-spacing:1.6px;text-transform:uppercase;margin-top:2px}.nav-links{display:flex;align-items:center;gap:30px;font-size:13px;font-weight:700;color:#56645c}.nav-links a:hover{color:var(--orange)}.nav-actions{display:flex;gap:10px;align-items:center}.btn{border:0;border-radius:999px;padding:13px 20px;font-weight:700;font-size:13px;transition:.2s;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn:hover{transform:translateY(-2px)}.btn-primary{background:var(--forest);color:#fff;box-shadow:0 7px 18px rgba(24,60,50,.17)}.btn-primary:hover{background:var(--forest-2)}.btn-quiet{background:transparent;color:var(--forest);border:1px solid #cbd4cb}.btn-small{padding:9px 14px;font-size:12px}
@@ -41,7 +41,7 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6M8 10h.01M16 10h.01"/></svg></span>
 <span><span class="brand-name">HEIMBURG</span><span class="brand-sub">Veranstaltungskalender</span></span></a>
 <nav class="nav-links"><a href="#termine">Termine</a><a href="#kategorien">Kategorien</a><a href="#mitmachen">Veranstaltung melden</a></nav>
-<div class="nav-actions"><button class="btn btn-quiet btn-small" id="adminOpen">Verwaltung</button><a class="btn btn-primary btn-small" href="#termine">Termine entdecken <span>↗</span></a></div>
+<div class="nav-actions"><button class="btn btn-quiet btn-small" id="installApp" type="button" hidden>App installieren</button><button class="btn btn-quiet btn-small" id="adminOpen">Verwaltung</button><a class="btn btn-primary btn-small" href="#termine">Termine entdecken <span>↗</span></a></div>
 </div></header>
 <main>
 <section class="hero"><div class="shell hero-grid">
@@ -426,6 +426,14 @@ async function init(){
  catch(err){console.error(err);$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
 }
 init();
+let installPromptEvent=null;
+const installButton=$("installApp");
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPromptEvent=event;installButton.hidden=false;});
+window.addEventListener("appinstalled",()=>{installPromptEvent=null;installButton.hidden=true;toast("Heimburg-Kalender wurde installiert.");});
+installButton.addEventListener("click",async()=>{
+ if(installPromptEvent){installPromptEvent.prompt();const choice=await installPromptEvent.userChoice;installPromptEvent=null;installButton.hidden=true;if(choice.outcome==="accepted")toast("Installation gestartet.");return;}
+ toast("Zum Installieren bitte das Browsermenü öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
+});
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("Service Worker:",err)))}
 </script>
 </body></html>
