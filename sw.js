@@ -27,7 +27,8 @@ self.addEventListener("push", event => {
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  let target = self.location.origin + self.registration.scope;\n  try { const candidate = new URL(event.notification.data?.url || "./", self.location.origin); if (candidate.origin === self.location.origin) target = candidate.href; } catch (_) {}
+  let target = self.location.origin + self.registration.scope;
+  try { const candidate = new URL(event.notification.data?.url || "./", self.location.origin); if (candidate.origin === self.location.origin) target = candidate.href; } catch (_) {}
   event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
     for (const client of list) if (client.url.startsWith(self.location.origin) && "focus" in client) { client.navigate(target); return client.focus(); }
     return clients.openWindow(target);
