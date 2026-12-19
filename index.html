@@ -949,6 +949,39 @@ textarea{
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
 /* ADMIN DASHBOARD & SEITENEINSTELLUNGEN */
+
+function previewCalendarSettings(){
+ const title=document.getElementById("settingTitle").value.trim()||"Veranstaltungskalender Heimburg";
+ const subtitle=document.getElementById("settingSubtitle").value.trim();
+ const description=document.getElementById("settingDescription").value.trim();
+ const accent=document.getElementById("settingAccent").value;
+ const bg=document.getElementById("settingBackground").value;
+ document.getElementById("settingsPreviewTitle").textContent=title;
+ document.getElementById("settingsPreviewSubtitle").textContent=subtitle;
+ document.getElementById("settingsPreviewDescription").textContent=description;
+ document.getElementById("settingsPreviewHero").style.background=accent;
+ document.getElementById("settingsPreviewCanvas").style.background=bg;
+ const items=[["Kalender",document.getElementById("settingShowCalendar").checked],["Kommende Veranstaltungen",document.getElementById("settingShowUpcoming").checked],["Veranstaltungsarchiv",document.getElementById("settingShowArchive").checked],["Veranstaltung anmelden",document.getElementById("settingShowSubmit").checked]];
+ document.getElementById("settingsPreviewSections").innerHTML=items.map(([name,visible])=>'<div style="background:#fffdf8;border:1px solid #ded5c6;border-radius:12px;padding:16px;color:#26392e">'+(visible?"✓ ":"– ")+name+(visible?"":" (ausgeblendet)")+'</div>').join("");
+ document.getElementById("settingsPreviewModal").classList.add("open");
+}
+async function applyCalendarSettings(){
+ try{
+  const {data,error}=await db.from("calendar_settings").select("key,value");
+  if(error)throw error;
+  const cfg={};(data||[]).forEach(row=>cfg[row.key]=row.value||{});
+  const identity=cfg.site_identity||{},appearance=cfg.appearance||{},sections=cfg.homepage_sections||{};
+  if(identity.title){document.title=identity.title;const first=document.querySelector(".hero-title > span:first-child");if(first)first.textContent=identity.title;}
+  const subtitle=document.querySelector(".hero-subtitle-small");if(subtitle&&identity.subtitle)subtitle.textContent=identity.subtitle;
+  const heroText=document.querySelector(".hero p");if(heroText&&identity.description)heroText.textContent=identity.description;
+  if(appearance.accent_color){document.documentElement.style.setProperty("--accent",appearance.accent_color);document.documentElement.style.setProperty("--accent-dark",appearance.accent_color);}
+  if(appearance.background_color){document.documentElement.style.setProperty("--bg",appearance.background_color);document.body.style.background=appearance.background_color;}
+  const upcoming=document.querySelector(".current-events");if(upcoming)upcoming.hidden=sections.show_upcoming_events===false;
+  document.querySelectorAll(".next-calendar,.month-picker").forEach(el=>el.hidden=sections.show_calendar===false);
+  const submit=document.querySelector('button[onclick="openPublicRegistration()"]');if(submit)submit.hidden=sections.show_submit_button===false;
+ }catch(e){console.warn("Seiteneinstellungen konnten nicht angewendet werden:",e);}
+}
+
 function showAdminDashboard(){
  if(!isAdmin()){openAdminLogin();return;}
  closeModal("adminModal");closeModal("adminReviewModal");closeModal("calendarSettingsModal");
@@ -1007,7 +1040,7 @@ async function saveCalendarSettings(ev){
   document.documentElement.style.setProperty("--accent",values[1].value.accent_color);
   document.documentElement.style.setProperty("--bg",values[1].value.background_color);
   document.body.style.background=values[1].value.background_color;
-  closeModal("calendarSettingsModal");showAdminDashboard();showToast("Seiteneinstellungen wurden gespeichert.");
+  closeModal("calendarSettingsModal");await applyCalendarSettings();showAdminDashboard();showToast("Seiteneinstellungen wurden gespeichert.");
  }catch(e){console.error(e);showToast("Speichern fehlgeschlagen: "+(e.message||"Datenbankfehler"));}
 }
 
@@ -4216,7 +4249,7 @@ document
    START
 --------------------------------- */
 
-(async function restoreSession(){try{const {data,error}=await db.auth.getSession();if(error)throw error;const user=data.session?.user;if(user){const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",user.id).maybeSingle();if(ae)throw ae;if(admin)currentAdmin=user;else await db.auth.signOut();}}catch(e){console.error("Sitzungsprüfung fehlgeschlagen:",e);currentAdmin=null;}await loadEvents();})();
+(async function restoreSession(){try{const {data,error}=await db.auth.getSession();if(error)throw error;const user=data.session?.user;if(user){const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",user.id).maybeSingle();if(ae)throw ae;if(admin)currentAdmin=user;else await db.auth.signOut();}}catch(e){console.error("Sitzungsprüfung fehlgeschlagen:",e);currentAdmin=null;}await applyCalendarSettings();await loadEvents();})();
 
 /* ---------------------------------
    SERVICE WORKER REGISTRIERUNG
@@ -4297,10 +4330,10 @@ setInterval(sendHeightToParent, 400);
       </div>
      </div>
     </div>
-    <div class="admin-settings-actions"><button type="button" class="btn light" onclick="closeModal('calendarSettingsModal')">Abbrechen</button><button type="submit" class="btn">Einstellungen speichern</button></div>
+    <div class="admin-settings-actions"><button type="button" class="btn light" onclick="previewCalendarSettings()">Vorschau</button><button type="button" class="btn light" onclick="closeModal('calendarSettingsModal')">Abbrechen</button><button type="submit" class="btn">Einstellungen speichern</button></div>
    </form>
   </div>
  </div>
 </div>
-</body>
+<div class="modal-backdrop" id="settingsPreviewModal"><div class="modal" style="width:min(760px,100%)"><div class="modal-header"><h2>Vorschau der Startseite</h2><button class="close" onclick="closeModal('settingsPreviewModal')">×</button></div><div class="modal-body"><div id="settingsPreviewCanvas" style="border-radius:18px;padding:26px;background:#f6f1e7"><div id="settingsPreviewHero" style="border-radius:16px;padding:28px;background:#315b46;color:white"><div style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.8">Veranstaltungen & Termine</div><h2 id="settingsPreviewTitle" style="font:700 32px Georgia,serif;margin:10px 0"></h2><p id="settingsPreviewSubtitle" style="margin:0 0 8px;font-weight:700"></p><p id="settingsPreviewDescription" style="margin:0;line-height:1.6"></p></div><div id="settingsPreviewSections" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px"></div></div><p style="color:#68766b;font-size:13px;margin-bottom:0">Diese Vorschau veröffentlicht noch nichts.</p></div></div></div></body>
 </html>
