@@ -127,8 +127,8 @@ async function registerPush(type,eventId=null){
  let sub=await reg.pushManager.getSubscription();
  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
  const json=sub.toJSON(),keys=json.keys||{};
- const {error}=await db.from("calendar_push_subscriptions").upsert({endpoint:json.endpoint,p256dh:keys.p256dh,auth:keys.auth,subscriber_type:type,event_id:eventId,updated_at:new Date().toISOString()},{onConflict:"endpoint"});
- if(error)throw error;
+ const {error}=await db.from("calendar_push_subscriptions").insert({endpoint:json.endpoint,p256dh:keys.p256dh,auth:keys.auth,subscriber_type:type,event_id:eventId});
+ if(error && error.code!=="23505")throw error;
  return true;
 }
 async function invokePush(action,eventId){
