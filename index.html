@@ -352,8 +352,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
    const uploaded=await db.storage.from("event-images").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;newImagePath=path;
   }else if($("editRemoveImage").checked)newImagePath=null;
   const frequency=$("editRepeat").value,repeatCount=Math.min(24,Math.max(1,Number($("editRepeatCount").value)||1));
-  if(frequency!=="none"&&existing?.recurrence?.generated)throw new Error("Diese Veranstaltung gehört bereits zu einer Terminserie. Bitte bearbeite die einzelnen Termine separat.");
-  const recurrence=frequency==="none"?null:{frequency,count:repeatCount,generated:true,series_id:eventId};
+  const recurrence=existing?.recurrence?.generated?existing.recurrence:(frequency==="none"?null:{frequency,count:repeatCount,generated:true,series_id:eventId});
   const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim(),image_path:newImagePath,recurrence};
   const {error}=await db.from("events").update(payload).eq("id",eventId);if(error)throw error;
   if(frequency!=="none"&&!existing?.recurrence?.generated){
