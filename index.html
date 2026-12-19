@@ -274,17 +274,21 @@ function showDetail(id){
 }
 $("submitForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=$("submitButton");button.disabled=true;button.textContent="Wird gesendet …";
- const file=$("fImage").files[0];let imagePath=null;
+ const file=$("fImage").files[0];let imagePath=null,eventStored=false;
  try{
+  const startValue=$("fStart").value,endValue=$("fEnd").value;
+  if(!startValue||Number.isNaN(new Date(startValue).getTime()))throw new Error("Bitte einen gültigen Veranstaltungsbeginn eintragen.");
+  if(endValue&&Number.isNaN(new Date(endValue).getTime()))throw new Error("Bitte ein gültiges Veranstaltungsende eintragen.");
+  if(endValue&&new Date(endValue)<=new Date(startValue))throw new Error("Das Veranstaltungsende muss nach dem Beginn liegen.");
   if(file){if(file.size>5*1024*1024)throw new Error("Das Bild darf maximal 5 MB groß sein.");if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");const ext=file.name.split(".").pop().toLowerCase();imagePath="submissions/"+crypto.randomUUID()+"."+ext;const up=await db.storage.from("event-images").upload(imagePath,file,{contentType:file.type,upsert:false});if(up.error)throw up.error}
   const createdEventId=crypto.randomUUID();
-  const payload={id:createdEventId,title:$("fTitle").value.trim(),organizer:$("fOrganizer").value.trim(),category_id:$("fCategory").value,location:$("fLocation").value.trim(),website_url:$("fWebsite").value.trim()||null,start_at:new Date($("fStart").value).toISOString(),end_at:$("fEnd").value?new Date($("fEnd").value).toISOString():null,description:$("fDescription").value.trim(),submitter_name:$("fName").value.trim(),submitter_email:$("fEmail").value.trim(),submitter_phone:$("fPhone").value.trim()||null,image_path:imagePath,status:"pending"};
-  const {error}=await db.from("events").insert(payload);if(error)throw error;
+  const payload={id:createdEventId,title:$("fTitle").value.trim(),organizer:$("fOrganizer").value.trim(),category_id:$("fCategory").value,location:$("fLocation").value.trim(),website_url:$("fWebsite").value.trim()||null,start_at:new Date(startValue).toISOString(),end_at:endValue?new Date(endValue).toISOString():null,description:$("fDescription").value.trim(),submitter_name:$("fName").value.trim(),submitter_email:$("fEmail").value.trim(),submitter_phone:$("fPhone").value.trim()||null,image_path:imagePath,status:"pending"};
+  const {error}=await db.from("events").insert(payload);if(error)throw error;eventStored=true;
   $("submitMessage").className="notice success";$("submitMessage").innerHTML="Vielen Dank! Dein Veranstaltungsvorschlag ist eingegangen und wird vom Kalenderteam geprüft.<br><button type=\"button\" class=\"btn btn-quiet btn-small\" id=\"submitterPushButton\" style=\"margin-top:12px\">Auf Freigabe hinweisen lassen</button><div class=\"form-help\" style=\"margin-top:7px\">Freiwillig: Du erhältst eine Nachricht, sobald deine Veranstaltung veröffentlicht wurde.</div>"; $("submitMessage").classList.remove("hidden");
   $("submitterPushButton").addEventListener("click",async()=>{const b=$("submitterPushButton");b.disabled=true;try{await registerPush("submitter",createdEventId);b.textContent="Benachrichtigung aktiviert";toast("Du wirst bei der Freigabe benachrichtigt.");}catch(err){b.disabled=false;toast(err.message||"Push-Anmeldung nicht möglich.");}});
   try{await invokePush("new_submission",createdEventId)}catch(pushError){console.warn("Admin-Eingangs-Push:",pushError);}
   $("submitForm").reset();toast("Dein Vorschlag wurde übermittelt.");
- }catch(err){$("submitMessage").className="notice error";$("submitMessage").textContent="Das hat leider nicht geklappt: "+(err.message||"Bitte versuche es später erneut.");$("submitMessage").classList.remove("hidden");}
+ }catch(err){if(imagePath&&!eventStored){const cleanup=await db.storage.from("event-images").remove([imagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);} $("submitMessage").className="notice error";$("submitMessage").textContent="Das hat leider nicht geklappt: "+(err.message||"Bitte versuche es später erneut.");$("submitMessage").classList.remove("hidden");}
  finally{button.disabled=false;button.textContent="Vorschlag senden"}
 });
 async function login(email,password){
