@@ -1573,21 +1573,9 @@ textarea{
         zugänglich.
       </p>
 
-      <div class="form-group">
-
-        <label for="adminCode">
-          Zugangscode
-        </label>
-
-        <input
-          id="adminCode"
-          type="password"
-          autocomplete="off"
-          placeholder="Zugangscode eingeben"
-          onkeydown="if(event.key==='Enter')loginAdmin()"
-        >
-
-      </div>
+      <div class="form-group"><label for="adminEmail">Administrator-E-Mail-Adresse</label><input id="adminEmail" type="email" autocomplete="username" placeholder="name@beispiel.de"></div>
+      <div class="form-group"><label for="adminCode">Passwort</label><input id="adminCode" type="password" autocomplete="current-password" placeholder="Passwort eingeben" onkeydown="if(event.key==='Enter')loginAdmin()"></div>
+      <button class="btn" onclick="loginAdmin()"
 
       <button
         class="btn"
@@ -1631,7 +1619,7 @@ textarea{
 
       <div class="admin-status">
         🔒 Sie befinden sich im Verwaltungsbereich.
-        Änderungen werden direkt an GitHub übertragen.
+        Änderungen werden sicher in der Kalenderdatenbank gespeichert.
       </div>
 
 
@@ -2026,18 +2014,9 @@ async function loadEvents(){
    DIREKTE GITHUB SYNCHRONISATION (EVENTS.JSON)
 --------------------------------- */
 
-async function saveEventsToGitHub(allEvents){
-  try {
-    for(const e of allEvents){
-      const {data:cat}=await db.from("event_categories").select("id").eq("name",e.category).maybeSingle();
-      const payload={title:e.title,organizer:e.organizer,description:e.description||"",category_id:cat?.id||null,location:e.location,start_at:new Date(e.date+"T"+(e.start||"00:00")+":00").toISOString(),end_at:e.endDate?new Date(e.endDate+"T"+(e.end||"23:59")+":00").toISOString():null,image_path:e.image||null,website_url:e.website||null,submitter_name:e.creatorName||e.organizer,submitter_email:e.email||"",status:e.status||"published",is_cancelled:!!e.cancelled,cancel_reason:e.cancelReason||""};
-      if(/^[0-9a-f-]{36}$/i.test(e.id||""))payload.id=e.id;
-      const {error}=await db.from("events").upsert(payload); if(error)throw error;
-    }
-    await loadEvents(); showToast("Änderungen in Supabase gespeichert."); return true;
-  } catch(error) { console.error(error); showToast("Speichern fehlgeschlagen: "+(error.message||"Supabase-Fehler")); return false; }
-}
-
+async function getCategoryId(name){const {data,error}=await db.from("event_categories").select("id").eq("name",name).maybeSingle();if(error)throw error;return data?.id||null;}
+function eventPayload(e,categoryId){const start=new Date(e.date+"T"+(e.start||"00:00"));const end=e.endDate?new Date(e.endDate+"T"+(e.end||"23:59")):(e.end?new Date(e.date+"T"+e.end):null);if(Number.isNaN(start.getTime()))throw new Error("Ungültiges Veranstaltungsdatum.");return {title:e.title,organizer:e.organizer,description:e.description||"",category_id:categoryId,location:e.location,start_at:start.toISOString(),end_at:end&&!Number.isNaN(end.getTime())?end.toISOString():null,image_path:e.image||null,website_url:e.website||null,submitter_name:e.creatorName||e.organizer,submitter_email:e.email||"",status:e.status||"published",is_cancelled:!!e.cancelled,cancel_reason:e.cancelReason||""};}
+async function persistEvent(e){if(!isAdmin())throw Error("Keine Administratorberechtigung.");const payload=eventPayload(e,await getCategoryId(e.category));let q;if(e.id&&/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(e.id))q=await db.from("events").update(payload).eq("id",e.id).select("id").single();else{q=await db.from("events").insert(payload).select("id").single();if(q.data?.id)e.id=q.data.id;}if(q.error)throw q.error;await loadEvents();return true;}
 
 /* ---------------------------------
    HILFSFUNKTIONEN
@@ -3289,23 +3268,9 @@ async function submitPublicRegistration(event){
    ADMIN LOGIN
 --------------------------------- */
 
-function openAdminLogin(){
-  if(isAdmin()){openAdminNew();return;}
-  document.getElementById("adminCode").value="";
-  document.getElementById("loginModal").classList.add("open");
-}
-async function loginAdmin(){
-  const email=prompt("Administrator-E-Mail-Adresse:");
-  const password=document.getElementById("adminCode").value;
-  if(!email||!password){showToast("Bitte E-Mail und Passwort eingeben.");return;}
-  const {data,error}=await db.auth.signInWithPassword({email,password});
-  if(error){showToast("Anmeldung fehlgeschlagen.");return;}
-  const {data:admin}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();
-  if(!admin){await db.auth.signOut();showToast("Keine Administratorberechtigung.");return;}
-  currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");openAdminNew();
-}
+function openAdminLogin(){if(isAdmin()){openAdminNew();return;}document.getElementById("adminEmail").value="";document.getElementById("adminCode").value="";document.getElementById("loginModal").classList.add("open");}
+async function loginAdmin(){const email=document.getElementById("adminEmail").value.trim(),password=document.getElementById("adminCode").value;if(!email||!password){showToast("Bitte E-Mail-Adresse und Passwort eingeben.");return;}const button=document.querySelector('#loginModal button.btn');if(button){button.disabled=true;button.textContent="Anmeldung läuft …";}try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin){await db.auth.signOut();throw Error("Dieses Konto ist nicht als Administrator freigeschaltet.");}currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");openAdminNew();}catch(e){console.error(e);showToast(e.message||"Anmeldung fehlgeschlagen.");}finally{if(button){button.disabled=false;button.textContent="Einloggen";}}}
 async function logoutAdmin(){await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();showToast("Sie wurden abgemeldet.");}
-
 
 /* ---------------------------------
    ADMIN: NEUE VERANSTALTUNG
@@ -3546,153 +3511,7 @@ function openAdminEdit(id){
    ADMIN: SPEICHERN
 --------------------------------- */
 
-async function saveEvent(eventSubmit){
-
-  eventSubmit.preventDefault();
-
-
-  if(!isAdmin()){
-
-    showToast(
-      "Keine Berechtigung."
-    );
-
-    return;
-
-  }
-
-
-  const id =
-    document.getElementById(
-      "eventId"
-    ).value ||
-    "event-" +
-    Date.now();
-
-
-  const existing =
-    events.find(
-      event =>
-        event.id === id
-    );
-
-
-  const imageUrl =
-    document.getElementById("eventImageUrl").value.trim();
-
-
-  const eventData = {
-
-    id,
-
-    organizer:
-      document.getElementById(
-        "eventOrganizer"
-      ).value.trim(),
-
-    creatorName:
-      document.getElementById(
-        "eventCreatorName"
-      ).value.trim(),
-
-    email:
-      document.getElementById(
-        "eventEmail"
-      ).value.trim(),
-
-    title:
-      document.getElementById(
-        "eventTitle"
-      ).value.trim(),
-
-    date:
-      document.getElementById(
-        "eventDate"
-      ).value,
-
-    endDate:
-      document.getElementById(
-        "eventEndDate"
-      ).value,
-
-    start:
-      document.getElementById(
-        "eventStart"
-      ).value,
-
-    end:
-      document.getElementById(
-        "eventEnd"
-      ).value,
-
-    category:
-      document.getElementById(
-        "eventCategory"
-      ).value,
-
-    location:
-      document.getElementById(
-        "eventLocation"
-      ).value.trim(),
-
-    description:
-      document.getElementById(
-        "eventDescription"
-      ).value.trim(),
-
-    image:
-      imageUrl || "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80",
-
-    website:
-      document.getElementById(
-        "eventWebsite"
-      ).value.trim(),
-
-    cancelled:
-      existing
-        ? existing.cancelled === true
-        : false,
-
-    cancelReason:
-      existing
-        ? existing.cancelReason || ""
-        : ""
-
-  };
-
-
-  if(existing){
-
-    const index =
-      events.findIndex(
-        event =>
-          event.id === id
-      );
-
-
-    events[index] =
-      eventData;
-
-  }else{
-
-    events.push(
-      eventData
-    );
-
-  }
-
-
-  // Sende die komplette Liste direkt an GitHub (events.json)
-  await saveEventsToGitHub(events);
-
-  closeModal(
-    "adminModal"
-  );
-
-  renderAll();
-
-}
-
+async function saveEvent(eventSubmit){eventSubmit.preventDefault();if(!isAdmin()){showToast("Keine Berechtigung.");return;}const id=document.getElementById("eventId").value,old=events.find(e=>e.id===id);const e={id:id||null,organizer:document.getElementById("eventOrganizer").value.trim(),creatorName:document.getElementById("eventCreatorName").value.trim(),email:document.getElementById("eventEmail").value.trim(),title:document.getElementById("eventTitle").value.trim(),date:document.getElementById("eventDate").value,endDate:document.getElementById("eventEndDate").value,start:document.getElementById("eventStart").value,end:document.getElementById("eventEnd").value,category:document.getElementById("eventCategory").value,location:document.getElementById("eventLocation").value.trim(),description:document.getElementById("eventDescription").value.trim(),image:document.getElementById("eventImageUrl").value.trim(),website:document.getElementById("eventWebsite").value.trim(),cancelled:old?.cancelled||false,cancelReason:old?.cancelReason||"",status:old?.status||"published"};try{await persistEvent(e);closeModal("adminModal");renderAll();showToast("Veranstaltung gespeichert.");}catch(err){console.error(err);showToast("Speichern fehlgeschlagen: "+(err.message||"Datenbankfehler"));}}
 
 /* ---------------------------------
    ABSAGE FELD ÖFFNEN
@@ -3809,7 +3628,7 @@ async function confirmCancellation(){
     reason;
 
 
-  await saveEventsToGitHub(events);
+  try{await persistEvent(events[index]);}catch(error){console.error(error);showToast("Änderung konnte nicht gespeichert werden.");return;}
 
 
   cancellationPending =
@@ -3886,7 +3705,7 @@ async function uncancelEvent(){
     "";
 
 
-  await saveEventsToGitHub(events);
+  try{await persistEvent(events[index]);}catch(error){console.error(error);showToast("Änderung konnte nicht gespeichert werden.");return;}
 
 
   document.getElementById(
@@ -3928,69 +3747,7 @@ async function uncancelEvent(){
    LÖSCHEN
 --------------------------------- */
 
-async function deleteEvent(id){
-
-  if(!isAdmin()){
-
-    return;
-
-  }
-
-
-  const event =
-    events.find(
-      item =>
-        item.id === id
-    );
-
-
-  if(!event){
-
-    return;
-
-  }
-
-
-  if(
-    !confirm(
-      `Soll die Veranstaltung „${event.title}“ wirklich gelöscht werden?`
-    )
-  ){
-
-    return;
-
-  }
-
-
-  events =
-    events.filter(
-      item =>
-        item.id !== id
-    );
-
-
-  await saveEventsToGitHub(events);
-
-
-  closeModal(
-    "detailModal"
-  );
-
-
-  closeModal(
-    "adminModal"
-  );
-
-
-  renderAll();
-
-
-  showToast(
-    "Veranstaltung gelöscht."
-  );
-
-}
-
+async function deleteEvent(id){if(!isAdmin())return;const ev=events.find(x=>x.id===id);if(!ev)return;if(!confirm("Soll die Veranstaltung „"+ev.title+"“ wirklich gelöscht werden?"))return;try{const {error}=await db.from("events").delete().eq("id",id);if(error)throw error;events=events.filter(x=>x.id!==id);closeModal("detailModal");closeModal("adminModal");renderAll();showToast("Veranstaltung gelöscht.");}catch(err){console.error(err);showToast("Löschen fehlgeschlagen: "+(err.message||"Datenbankfehler"));}}
 
 /* ---------------------------------
    ICAL
@@ -4328,7 +4085,7 @@ document
    START
 --------------------------------- */
 
-loadEvents();
+(async function restoreSession(){try{const {data,error}=await db.auth.getSession();if(error)throw error;const user=data.session?.user;if(user){const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",user.id).maybeSingle();if(ae)throw ae;if(admin)currentAdmin=user;else await db.auth.signOut();}}catch(e){console.error("Sitzungsprüfung fehlgeschlagen:",e);currentAdmin=null;}await loadEvents();})();
 
 /* ---------------------------------
    SERVICE WORKER REGISTRIERUNG
