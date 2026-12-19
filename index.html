@@ -113,7 +113,7 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
 <div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div>
-<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div>
+<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImage">Veranstaltungsbild ersetzen (JPG, PNG, WebP; max. 5 MB)</label><input class="form-control" id="editImage" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Kein neues Bild ausgewählt.</div><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -266,7 +266,8 @@ function showDetail(id){
  const mapQuery=[e.location,"Heimburg","Harz"].filter(Boolean).join(", ");
  const mapsUrl="https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(mapQuery)+"&travelmode=driving";
  $("detailTitle").textContent=e.title;
- $("detailBody").innerHTML='<div class="eyebrow">'+esc(name)+'</div><h2 style="font-size:27px;color:var(--forest);margin:12px 0">'+esc(e.title)+'</h2><p style="color:var(--muted);line-height:1.7">'+esc(e.description||"")+'</p><div class="notice"><strong>'+dateFmt(e.start_at)+'</strong><br>'+timeFmt(e.start_at)+' Uhr'+(e.end_at?" – "+timeFmt(e.end_at)+" Uhr":"")+'<br>'+esc(e.location)+'</div><p style="font-size:13px;color:var(--muted)">Veranstalter: <strong style="color:var(--forest)">'+esc(e.organizer)+'</strong></p><p><a class="btn btn-quiet btn-small" href="'+mapsUrl+'" target="_blank" rel="noopener noreferrer">Route mit Google Maps öffnen ↗</a></p>'+(e.is_cancelled?'<div class="notice error">Diese Veranstaltung wurde abgesagt. '+esc(e.cancel_reason||"")+'</div>':"")+(e.website_url?'<p><a class="btn btn-quiet btn-small" href="'+esc(e.website_url)+'" target="_blank" rel="noopener">Weitere Informationen ↗</a></p>':"")+'<div class="form-actions" style="flex-wrap:wrap"><button class="btn btn-primary" id="addCalendar" type="button">＋ Zum Handy-Kalender</button><button class="btn btn-quiet" id="shareEvent">Teilen ↗</button><button class="btn btn-quiet" id="shareWhatsApp" type="button">WhatsApp teilen</button></div>';
+ const imageUrl=e.image_path?db.storage.from("event-images").getPublicUrl(e.image_path).data.publicUrl:null;
+ $("detailBody").innerHTML=(imageUrl?'<img src="'+esc(imageUrl)+'" alt="Bild zur Veranstaltung" style="width:100%;max-height:280px;object-fit:cover;border-radius:16px;margin-bottom:18px">':"")+'<div class="eyebrow">'+esc(name)+'</div><h2 style="font-size:27px;color:var(--forest);margin:12px 0">'+esc(e.title)+'</h2><p style="color:var(--muted);line-height:1.7">'+esc(e.description||"")+'</p><div class="notice"><strong>'+dateFmt(e.start_at)+'</strong><br>'+timeFmt(e.start_at)+' Uhr'+(e.end_at?" – "+timeFmt(e.end_at)+" Uhr":"")+'<br>'+esc(e.location)+'</div><p style="font-size:13px;color:var(--muted)">Veranstalter: <strong style="color:var(--forest)">'+esc(e.organizer)+'</strong></p><p><a class="btn btn-quiet btn-small" href="'+mapsUrl+'" target="_blank" rel="noopener noreferrer">Route mit Google Maps öffnen ↗</a></p>'+(e.is_cancelled?'<div class="notice error">Diese Veranstaltung wurde abgesagt. '+esc(e.cancel_reason||"")+'</div>':"")+(e.website_url?'<p><a class="btn btn-quiet btn-small" href="'+esc(e.website_url)+'" target="_blank" rel="noopener">Weitere Informationen ↗</a></p>':"")+'<div class="form-actions" style="flex-wrap:wrap"><button class="btn btn-primary" id="addCalendar" type="button">＋ Zum Handy-Kalender</button><button class="btn btn-quiet" id="shareEvent">Teilen ↗</button><button class="btn btn-quiet" id="shareWhatsApp" type="button">WhatsApp teilen</button></div>';
  openModal("detailModal");
  $("addCalendar").addEventListener("click",()=>addEventToCalendar(e));
  $("shareEvent").addEventListener("click",async()=>{const share={title:e.title,text:e.title+" · "+dateFmt(e.start_at)+" · "+e.location,url:location.href};if(navigator.share){try{await navigator.share(share)}catch(_){}}else{await navigator.clipboard.writeText(share.text+" "+share.url);toast("Veranstaltungstext kopiert.")}});
@@ -335,7 +336,7 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function openEventEditor(e){
- $("editEventId").value=e.id;$("editTitle").value=e.title||"";$("editOrganizer").value=e.organizer||"";$("editLocation").value=e.location||"";$("editWebsite").value=e.website_url||"";$("editStart").value=toDateTimeLocal(e.start_at);$("editEnd").value=toDateTimeLocal(e.end_at);$("editDescription").value=e.description||"";
+ $("editEventId").value=e.id;$("editTitle").value=e.title||"";$("editOrganizer").value=e.organizer||"";$("editLocation").value=e.location||"";$("editWebsite").value=e.website_url||"";$("editStart").value=toDateTimeLocal(e.start_at);$("editEnd").value=toDateTimeLocal(e.end_at);$("editDescription").value=e.description||"";$("editImage").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e.image_path?"Vorhandenes Bild ist gespeichert.":"Für diese Veranstaltung ist noch kein Bild hinterlegt.";
  $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e.category_id||"";
  openModal("editEventModal");
 }
@@ -344,8 +345,17 @@ $("editEventForm").addEventListener("submit",async ev=>{
  try{
   const start=new Date($("editStart").value),end=$("editEnd").value?new Date($("editEnd").value):null;
   if(end&&end<start)throw new Error("Das Ende darf nicht vor dem Beginn liegen.");
-  const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim()};
-  const {error}=await db.from("events").update(payload).eq("id",$("editEventId").value);if(error)throw error;
+  const eventId=$("editEventId").value,existing=events.find(x=>x.id===eventId);let newImagePath=existing?.image_path||null;
+  const file=$("editImage").files[0];
+  if(file){
+   if(file.size>5*1024*1024)throw new Error("Das Bild darf maximal 5 MB groß sein.");
+   if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");
+   const ext=file.name.split(".").pop().toLowerCase(),path="submissions/"+crypto.randomUUID()+"."+ext;
+   const uploaded=await db.storage.from("event-images").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;newImagePath=path;
+  }else if($("editRemoveImage").checked)newImagePath=null;
+  const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim(),image_path:newImagePath};
+  const {error}=await db.from("events").update(payload).eq("id",eventId);if(error)throw error;
+  if(existing?.image_path&&existing.image_path!==newImagePath){const removed=await db.storage.from("event-images").remove([existing.image_path]);if(removed.error)console.warn("Altes Veranstaltungsbild konnte nicht entfernt werden:",removed.error);}
   closeModal("editEventModal");await loadEvents();renderAdmin();toast("Veranstaltung aktualisiert.");
  }catch(err){toast(err.message||"Speichern fehlgeschlagen.");}
  finally{button.disabled=false;button.textContent="Änderungen speichern";}
