@@ -163,7 +163,7 @@ async function loadCategories(){
  const {data,error}=await db.from("event_categories").select("id,name,slug,description,color,sort_order,is_active").eq("is_active",true).order("sort_order");
  if(error)throw error;categories=data||[];fillCategorySelects();
 }
-function slugifyCategory(value){return value.toLocaleLowerCase("de").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
+function slugifyCategory(value){return value.toLocaleLowerCase("de").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
 function resetCategoryForm(){ $("categoryId").value="";$("categoryName").value="";$("categoryDescription").value="";$("categoryColor").value="#315b46";$("categoryOrder").value=String(categories.length*10);$("categorySave").textContent="Kategorie speichern"; }
 async function renderCategoryAdmin(){
  const target=$("categoryAdminList");if(!target)return;
