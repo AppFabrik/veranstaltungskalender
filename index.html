@@ -104,6 +104,16 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 <div class="admin-layout"><nav class="admin-nav"><div class="nav-caption">ARBEITSBEREICH</div><button class="active" data-admin-tab="overview">◫ &nbsp; Übersicht</button><button data-admin-tab="pending">◷ &nbsp; Eingänge</button><button data-admin-tab="events">▤ &nbsp; Veranstaltungen</button><button data-admin-tab="settings">⚙ &nbsp; Seiteneinstellungen</button></nav>
 <div class="admin-content" id="adminContent"><div class="empty-state">Verwaltung wird geladen …</div></div></div>
 </div></div>
+<div class="modal-backdrop" id="editEventModal"><div class="modal"><div class="modal-head"><h2>Veranstaltung bearbeiten</h2><button class="close-btn" data-close="editEventModal">×</button></div><div class="modal-body"><form id="editEventForm"><input type="hidden" id="editEventId"><div class="form-grid">
+<div class="form-field full"><label for="editTitle">Titel</label><input class="form-control" id="editTitle" required maxlength="140"></div>
+<div class="form-field"><label for="editOrganizer">Veranstalter / Verein</label><input class="form-control" id="editOrganizer" required maxlength="120"></div>
+<div class="form-field"><label for="editCategory">Kategorie</label><select class="form-control" id="editCategory" required></select></div>
+<div class="form-field"><label for="editLocation">Veranstaltungsort</label><input class="form-control" id="editLocation" required maxlength="180"></div>
+<div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
+<div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
+<div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div>
+<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div>
+</div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
 "use strict";
@@ -267,13 +277,26 @@ async function renderAdmin(){
  }
 }
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
+function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
+function openEventEditor(e){
+ $("editEventId").value=e.id;$("editTitle").value=e.title||"";$("editOrganizer").value=e.organizer||"";$("editLocation").value=e.location||"";$("editWebsite").value=e.website_url||"";$("editStart").value=toDateTimeLocal(e.start_at);$("editEnd").value=toDateTimeLocal(e.end_at);$("editDescription").value=e.description||"";
+ $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e.category_id||"";
+ openModal("editEventModal");
+}
+$("editEventForm").addEventListener("submit",async ev=>{
+ ev.preventDefault();const button=$("editEventSave");button.disabled=true;button.textContent="Wird gespeichert …";
+ try{
+  const start=new Date($("editStart").value),end=$("editEnd").value?new Date($("editEnd").value):null;
+  if(end&&end<start)throw new Error("Das Ende darf nicht vor dem Beginn liegen.");
+  const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim()};
+  const {error}=await db.from("events").update(payload).eq("id",$("editEventId").value);if(error)throw error;
+  closeModal("editEventModal");await loadEvents();renderAdmin();toast("Veranstaltung aktualisiert.");
+ }catch(err){toast(err.message||"Speichern fehlgeschlagen.");}
+ finally{button.disabled=false;button.textContent="Änderungen speichern";}
+});
 async function adminAction(action,id){
  const e=events.find(x=>x.id===id);if(!e)return;
- if(action==="edit"){
-  const title=prompt("Veranstaltungstitel:",e.title);if(title===null)return;
-  const locationValue=prompt("Veranstaltungsort:",e.location);if(locationValue===null)return;
-  const desc=prompt("Beschreibung:",e.description||"");if(desc===null)return;
-  const {error}=await db.from("events").update({title:title.trim(),location:locationValue.trim(),description:desc.trim()}).eq("id",id);if(error){toast(error.message);return}
+ if(action==="edit"){openEventEditor(e);return
  }else if(action==="publish"){
   const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}
   try{await invokePush("event_published",id)}catch(pushError){console.warn("Freigabe-Push:",pushError);}
