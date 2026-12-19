@@ -1,4 +1,4 @@
-const CACHE_NAME = 'veranstaltungskalender-v1';
+const CACHE_NAME = 'veranstaltungskalender-v2';
 
 // Installation
 self.addEventListener('install', (event) => {
