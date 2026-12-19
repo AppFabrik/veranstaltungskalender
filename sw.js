@@ -1,5 +1,5 @@
-const CACHE_NAME = "heimburg-kalender-v2";
-const APP_SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "heimburg-kalender-v3";
+const APP_SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
@@ -22,7 +22,7 @@ self.addEventListener("push", event => {
   try { data = event.data ? event.data.json() : {}; } catch (_) { data = { body: event.data?.text() || "" }; }
   event.waitUntil(self.registration.showNotification(data.title || "Heimburg | Veranstaltungskalender", {
     body: data.body || "Es gibt Neuigkeiten im Veranstaltungskalender.",
-    icon: "./icon.svg", badge: "./icon.svg", data: { url: data.url || "./" }, tag: "heimburg-calendar"
+    icon: "./icon.svg", badge: "./icon.svg", data: { url: data.url || "./" }, tag: data.tag || (data.event_id ? "heimburg-event-" + data.event_id : undefined), renotify: true
   }));
 });
 self.addEventListener("notificationclick", event => {
