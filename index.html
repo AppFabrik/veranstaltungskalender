@@ -213,13 +213,33 @@ $("listViewBtn").addEventListener("click",()=>{calendarView="list";$("listViewBt
 $("monthViewBtn").addEventListener("click",()=>{calendarView="month";$("monthViewBtn").classList.add("active");$("listViewBtn").classList.remove("active");renderEvents()});
 $("prevMonth").addEventListener("click",()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1);renderEvents()});
 $("nextMonth").addEventListener("click",()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);renderEvents()});
+function icsEscape(value){return String(value||"").replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;")}
+function icsDate(value){return new Date(value).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z")}
+function buildEventICS(e){
+ const start=new Date(e.start_at),end=e.end_at?new Date(e.end_at):new Date(start.getTime()+2*60*60*1000);
+ const uid=(e.id||crypto.randomUUID())+"@veranstaltungskalender-heimburg";
+ const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Heimburg//Veranstaltungskalender//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+icsDate(new Date()),"DTSTART:"+icsDate(start),"DTEND:"+icsDate(end),"SUMMARY:"+icsEscape(e.title),"DESCRIPTION:"+icsEscape((e.description||"")+(e.organizer?"\nVeranstalter: "+e.organizer:"")),"LOCATION:"+icsEscape(e.location),"URL:"+icsEscape(location.href),"END:VEVENT","END:VCALENDAR"];
+ return lines.join("\r\n")+"\r\n";
+}
+async function addEventToCalendar(e){
+ const file=new File([buildEventICS(e)],"heimburg-veranstaltung.ics",{type:"text/calendar;charset=utf-8"});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title:e.title,text:"Zum Kalender hinzufügen"});return}catch(err){if(err.name==="AbortError")return;}
+ }
+ const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download="heimburg-veranstaltung.ics";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ toast("Kalenderdatei wurde erstellt. Öffne sie, um den Termin zu übernehmen.");
+}
 function showDetail(id){
  const e=events.find(x=>x.id===id);if(!e)return;
  const c=categories.find(x=>x.id===e.category_id),name=e.category_name||e.event_categories?.name||c?.name||"Veranstaltung";
+ const mapQuery=[e.location,"Heimburg","Harz"].filter(Boolean).join(", ");
+ const mapsUrl="https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(mapQuery)+"&travelmode=driving";
  $("detailTitle").textContent=e.title;
- $("detailBody").innerHTML='<div class="eyebrow">'+esc(name)+'</div><h2 style="font-size:27px;color:var(--forest);margin:12px 0">'+esc(e.title)+'</h2><p style="color:var(--muted);line-height:1.7">'+esc(e.description||"")+'</p><div class="notice"><strong>'+dateFmt(e.start_at)+'</strong><br>'+timeFmt(e.start_at)+' Uhr'+(e.end_at?" – "+timeFmt(e.end_at)+" Uhr":"")+'<br>'+esc(e.location)+'</div><p style="font-size:13px;color:var(--muted)">Veranstalter: <strong style="color:var(--forest)">'+esc(e.organizer)+'</strong></p>'+(e.is_cancelled?'<div class="notice error">Diese Veranstaltung wurde abgesagt. '+esc(e.cancel_reason||"")+'</div>':"")+(e.website_url?'<p><a class="btn btn-quiet btn-small" href="'+esc(e.website_url)+'" target="_blank" rel="noopener">Weitere Informationen ↗</a></p>':"")+'<div class="form-actions"><button class="btn btn-quiet" id="shareEvent">Teilen ↗</button><button class="btn btn-primary" id="shareWhatsApp" type="button">WhatsApp teilen</button></div>';
- openModal("detailModal");$("shareEvent").addEventListener("click",async()=>{const share={title:e.title,text:e.title+" · "+dateFmt(e.start_at)+" · "+e.location,url:location.href};if(navigator.share){try{await navigator.share(share)}catch(_){}}else{await navigator.clipboard.writeText(share.text+" "+share.url);toast("Veranstaltungstext kopiert.")}});
- $("shareWhatsApp").addEventListener("click",()=>{const text=[e.title,dateFmt(e.start_at)+(e.end_at?" · "+timeFmt(e.start_at)+"–"+timeFmt(e.end_at)+" Uhr":" · "+timeFmt(e.start_at)+" Uhr"),e.location,e.organizer,location.href].filter(Boolean).join("\\n");window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener,noreferrer")});
+ $("detailBody").innerHTML='<div class="eyebrow">'+esc(name)+'</div><h2 style="font-size:27px;color:var(--forest);margin:12px 0">'+esc(e.title)+'</h2><p style="color:var(--muted);line-height:1.7">'+esc(e.description||"")+'</p><div class="notice"><strong>'+dateFmt(e.start_at)+'</strong><br>'+timeFmt(e.start_at)+' Uhr'+(e.end_at?" – "+timeFmt(e.end_at)+" Uhr":"")+'<br>'+esc(e.location)+'</div><p style="font-size:13px;color:var(--muted)">Veranstalter: <strong style="color:var(--forest)">'+esc(e.organizer)+'</strong></p><p><a class="btn btn-quiet btn-small" href="'+mapsUrl+'" target="_blank" rel="noopener noreferrer">Route mit Google Maps öffnen ↗</a></p>'+(e.is_cancelled?'<div class="notice error">Diese Veranstaltung wurde abgesagt. '+esc(e.cancel_reason||"")+'</div>':"")+(e.website_url?'<p><a class="btn btn-quiet btn-small" href="'+esc(e.website_url)+'" target="_blank" rel="noopener">Weitere Informationen ↗</a></p>':"")+'<div class="form-actions" style="flex-wrap:wrap"><button class="btn btn-primary" id="addCalendar" type="button">＋ Zum Handy-Kalender</button><button class="btn btn-quiet" id="shareEvent">Teilen ↗</button><button class="btn btn-quiet" id="shareWhatsApp" type="button">WhatsApp teilen</button></div>';
+ openModal("detailModal");
+ $("addCalendar").addEventListener("click",()=>addEventToCalendar(e));
+ $("shareEvent").addEventListener("click",async()=>{const share={title:e.title,text:e.title+" · "+dateFmt(e.start_at)+" · "+e.location,url:location.href};if(navigator.share){try{await navigator.share(share)}catch(_){}}else{await navigator.clipboard.writeText(share.text+" "+share.url);toast("Veranstaltungstext kopiert.")}});
+ $("shareWhatsApp").addEventListener("click",()=>{const text=[e.title,dateFmt(e.start_at)+(e.end_at?" · "+timeFmt(e.start_at)+"–"+timeFmt(e.end_at)+" Uhr":" · "+timeFmt(e.start_at)+" Uhr"),e.location,e.organizer,location.href].filter(Boolean).join("\n");window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener,noreferrer")});
 }
 $("submitForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=$("submitButton");button.disabled=true;button.textContent="Wird gesendet …";
