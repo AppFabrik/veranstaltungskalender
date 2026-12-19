@@ -1615,9 +1615,9 @@ textarea{
 
     <div class="modal-body">
 
-      <div class="admin-status">
-        🔒 Sie befinden sich im Verwaltungsbereich.
-        Änderungen werden sicher in der Kalenderdatenbank gespeichert.
+      <div class="admin-status" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+        <span>🔒 Verwaltungsbereich</span>
+        <button type="button" class="btn light" onclick="openAdminReview()">📥 Eingereichte Veranstaltungen prüfen</button>
       </div>
 
 
@@ -1916,6 +1916,20 @@ textarea{
 
 </div>
 
+
+<div class="modal-backdrop" id="adminReviewModal">
+  <div class="modal" style="max-width:900px">
+    <div class="modal-header">
+      <h2>📥 Eingereichte Veranstaltungen</h2>
+      <button class="close" onclick="closeModal('adminReviewModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <p>Hier erscheinen neue Meldungen, die noch nicht öffentlich sichtbar sind.</p>
+      <div id="adminReviewList"><p>Wird geladen …</p></div>
+      <div class="admin-actions"><button type="button" class="btn light" onclick="closeModal('adminReviewModal');openAdminNew()">➕ Neue Veranstaltung</button></div>
+    </div>
+  </div>
+</div>
 
 <div
   class="toast"
@@ -3251,6 +3265,44 @@ async function submitPublicRegistration(event){
 function openAdminLogin(){if(isAdmin()){openAdminNew();return;}document.getElementById("adminEmail").value="";document.getElementById("adminCode").value="";document.getElementById("loginModal").classList.add("open");}
 async function loginAdmin(){const email=document.getElementById("adminEmail").value.trim(),password=document.getElementById("adminCode").value;if(!email||!password){showToast("Bitte E-Mail-Adresse und Passwort eingeben.");return;}const button=document.querySelector('#loginModal button.btn');if(button){button.disabled=true;button.textContent="Anmeldung läuft …";}try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin){await db.auth.signOut();throw Error("Dieses Konto ist nicht als Administrator freigeschaltet.");}currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");openAdminNew();}catch(e){console.error(e);showToast(e.message||"Anmeldung fehlgeschlagen.");}finally{if(button){button.disabled=false;button.textContent="Einloggen";}}}
 async function logoutAdmin(){await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();showToast("Sie wurden abgemeldet.");}
+
+async function openAdminReview(){
+  if(!isAdmin()){showToast("Bitte zuerst anmelden.");return;}
+  closeModal("adminModal");
+  document.getElementById("adminReviewModal").classList.add("open");
+  const list=document.getElementById("adminReviewList");
+  list.innerHTML="<p>Einreichungen werden geladen …</p>";
+  try{
+    const {data,error}=await db.from("events").select("id,title,organizer,description,location,start_at,end_at,submitter_name,submitter_email,submitter_phone,image_path,website_url,status,created_at,event_categories(name)").eq("status","pending").order("created_at",{ascending:true});
+    if(error)throw error;
+    if(!data?.length){list.innerHTML='<div class="empty-state"><p class="empty-state-text">Zurzeit liegen keine offenen Veranstaltungsmeldungen vor.</p></div>';return;}
+    list.innerHTML=data.map(e=>{
+      const date=new Date(e.start_at),dateText=date.toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"});
+      const image=e.image_path?(e.image_path.startsWith("http")?e.image_path:db.storage.from("event-images").getPublicUrl(e.image_path).data.publicUrl):"";
+      return '<article class="event-card" style="margin:14px 0;padding:18px"><h3>'+escapeHTML(e.title)+'</h3><p><strong>'+escapeHTML(e.organizer||"")+'</strong> · '+escapeHTML(dateText)+'</p><p>📍 '+escapeHTML(e.location||"")+' · '+escapeHTML(e.event_categories?.name||"")+'</p><p>'+escapeHTML(e.description||"")+'</p><p>Eingereicht von: '+escapeHTML(e.submitter_name||"")+' · '+escapeHTML(e.submitter_email||"")+'</p>'+(image?'<img src="'+escapeHTML(image)+'" alt="" style="max-width:100%;max-height:220px;object-fit:contain;border-radius:10px">':"")+'<div class="admin-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" onclick="moderateEvent(\''+e.id+'\',\'published\')">✓ Freigeben</button><button class="btn light" onclick="editPendingEvent(\''+e.id+'\')">✏️ Bearbeiten</button><button class="btn danger" onclick="moderateEvent(\''+e.id+'\',\'rejected\')">✕ Ablehnen</button></div></article>';
+    }).join("");
+  }catch(error){console.error(error);list.innerHTML="<p>Einreichungen konnten nicht geladen werden: "+escapeHTML(error.message||"Datenbankfehler")+"</p>";}
+}
+async function moderateEvent(id,status){
+  if(!isAdmin())return;
+  const message=status==="published"?"Diese Veranstaltung öffentlich freigeben?":"Diese Veranstaltung ablehnen?";
+  if(!confirm(message))return;
+  try{
+    const update={status};
+    if(status==="published")update.published_at=new Date().toISOString();
+    const {error}=await db.from("events").update(update).eq("id",id);
+    if(error)throw error;
+    showToast(status==="published"?"Veranstaltung wurde freigegeben.":"Veranstaltung wurde abgelehnt.");
+    await openAdminReview();
+    await loadEvents();
+  }catch(error){console.error(error);showToast("Status konnte nicht geändert werden: "+(error.message||"Datenbankfehler"));}
+}
+async function editPendingEvent(id){
+  closeModal("adminReviewModal");
+  await loadEvents();
+  openAdminEdit(id);
+  document.getElementById("adminModal").classList.add("open");
+}
 
 /* ---------------------------------
    ADMIN: NEUE VERANSTALTUNG
