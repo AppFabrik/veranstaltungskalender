@@ -301,8 +301,21 @@ function showDetail(id){
  $("shareEvent").addEventListener("click",async()=>{const eventUrl=new URL(location.href);eventUrl.searchParams.set("event",e.id);const share={title:e.title,text:e.title+" · "+dateFmt(e.start_at)+" · "+e.location,url:eventUrl.toString()};if(navigator.share){try{await navigator.share(share)}catch(_){}}else{await navigator.clipboard.writeText(share.text+" "+share.url);toast("Veranstaltungstext kopiert.")}});
  $("shareWhatsApp").addEventListener("click",()=>{const eventUrl=new URL(location.href);eventUrl.searchParams.set("event",e.id);const text=[e.title,dateFmt(e.start_at)+(e.end_at?" · "+timeFmt(e.start_at)+"–"+timeFmt(e.end_at)+" Uhr":" · "+timeFmt(e.start_at)+" Uhr"),e.location,e.organizer,eventUrl.toString()].filter(Boolean).join("\n");window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener,noreferrer")});
 }
+async function withPushTimeout(promise,label,milliseconds=12000){
+ let timer;
+ try{
+  return await Promise.race([
+   promise,
+   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+" dauert zu lange. Bitte erneut versuchen.")),milliseconds);})
+  ]);
+ }finally{clearTimeout(timer);}
+}
 async function getCalendarVapidPublicKey(){
- const {data,error}=await db.functions.invoke("calendar-push",{body:{action:"public-key"}});
+ const result=await withPushTimeout(
+  db.functions.invoke("calendar-push",{body:{action:"public-key"}}),
+  "Der sichere Push-Schlüsselabruf"
+ );
+ const {data,error}=result;
  if(error)throw new Error("Push-Schlüssel konnte nicht geladen werden: "+error.message);
  if(!data?.publicKey)throw new Error(data?.error||"Der Push-Schlüssel fehlt in Supabase.");
  return data.publicKey;
@@ -310,16 +323,23 @@ async function getCalendarVapidPublicKey(){
 function decodePushKey(value){const padding="=".repeat((4-value.length%4)%4);const raw=atob(value.replace(/-/g,"+").replace(/_/g,"/")+padding);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 async function getCalendarPushRegistration(){
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
- const registration=await navigator.serviceWorker.register("./sw.js?v=11",{scope:"./"});
- await navigator.serviceWorker.ready;
+ const existing=await navigator.serviceWorker.getRegistration("./");
+ const registration=existing||await withPushTimeout(
+  navigator.serviceWorker.register("./sw.js?v=12",{scope:"./"}),
+  "Die Kalender-App-Registrierung"
+ );
+ await withPushTimeout(navigator.serviceWorker.ready,"Der Kalender-App-Start");
  return registration;
 }
-async function ensureCalendarPushSubscription(){
+async function ensureCalendarPushSubscription(onStatus){
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
+ onStatus?.("Bitte die Browser-Abfrage für Benachrichtigungen bestätigen …");
  const permission=await Notification.requestPermission();
  if(permission!=="granted")throw new Error("Bitte erlaube Benachrichtigungen in deinem Browser.");
- const publicKey=decodePushKey(await getCalendarVapidPublicKey());
+ onStatus?.("Kalender-App wird vorbereitet …");
  const registration=await getCalendarPushRegistration();
+ onStatus?.("Sichere Push-Verbindung wird eingerichtet …");
+ const publicKey=decodePushKey(await getCalendarVapidPublicKey());
  let sub=await registration.pushManager.getSubscription();
  if(sub){
   const current=sub.options?.applicationServerKey;
@@ -327,7 +347,13 @@ async function ensureCalendarPushSubscription(){
   const matches=currentBytes&&currentBytes.length===publicKey.length&&publicKey.every((v,i)=>v===currentBytes[i]);
   if(!matches){await sub.unsubscribe();sub=null;}
  }
- if(!sub)sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+ if(!sub){
+  onStatus?.("Benachrichtigungen werden aktiviert …");
+  sub=await withPushTimeout(
+   registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey}),
+   "Die Geräteanmeldung"
+  );
+ }
  return sub;
 }
 async function createCalendarPushSubscription(){return (await ensureCalendarPushSubscription()).toJSON();}
@@ -339,14 +365,14 @@ async function refreshPublicPushButton(){
  }catch(err){button.disabled=false;button.dataset.enabled="false";status.textContent=err.message||"Push ist in diesem Browser nicht verfügbar.";}
 }
 $("togglePublicPush").addEventListener("click",async()=>{
- const button=$("togglePublicPush"),status=$("publicPushStatus");button.disabled=true;status.textContent="Push-Einstellungen werden geöffnet …";
+ const button=$("togglePublicPush"),status=$("publicPushStatus");button.disabled=true;status.textContent=button.dataset.enabled==="true"?"Push wird ausgeschaltet …":"Push wird vorbereitet …";
  try{
   if(button.dataset.enabled==="true"){
    const registration=await getCalendarPushRegistration();const sub=await registration.pushManager.getSubscription();
    if(sub){const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-unsubscribe",endpoint:sub.endpoint}});if(error)throw error;await sub.unsubscribe();}
    status.textContent="Du erhältst auf diesem Gerät keine Kalender-Pushnachrichten mehr.";
   }else{
-   const sub=await ensureCalendarPushSubscription();
+   const sub=await ensureCalendarPushSubscription(message=>{status.textContent=message;});
    const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-subscribe",subscription:sub.toJSON()}});
    if(error){await sub.unsubscribe();throw error;}
    status.textContent="Push aktiviert! Du wirst über neu eingegangene Veranstaltungen informiert.";
