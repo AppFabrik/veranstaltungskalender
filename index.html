@@ -241,7 +241,7 @@ function renderEvents(){
  }).join("");
  $("eventsList").querySelectorAll("[data-event]").forEach(b=>b.addEventListener("click",()=>showDetail(b.dataset.event)));
 }
-$("togglePublicArchive").addEventListener("click",loadPublicArchive);
+$("heroSubmit").addEventListener("click",()=>openModal("submitModal"));$("submitOpen").addEventListener("click",()=>openModal("submitModal"));$("togglePublicArchive").addEventListener("click",loadPublicArchive);
 $("searchInput").addEventListener("input",renderEvents);$("categoryFilter").addEventListener("change",renderEvents);$("periodFilter").addEventListener("change",renderEvents);
 function renderMonthCalendar(list){
  $("listLayout").classList.add("hidden");$("monthToolbar").classList.remove("hidden");$("monthCalendar").classList.remove("hidden");
@@ -381,8 +381,10 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function openEventEditor(e){
- $("editEventId").value=e.id;$("editTitle").value=e.title||"";$("editOrganizer").value=e.organizer||"";$("editLocation").value=e.location||"";$("editWebsite").value=e.website_url||"";$("editStart").value=toDateTimeLocal(e.start_at);$("editEnd").value=toDateTimeLocal(e.end_at);$("editRepeat").value=e.recurrence?.frequency||"none";$("editRepeatCount").value=e.recurrence?.count||"3";$("editRepeat").disabled=!!e.recurrence?.generated;$("editRepeatCount").disabled=!!e.recurrence?.generated;$("editDescription").value=e.description||"";$("editImage").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e.image_path?"Vorhandenes Bild ist gespeichert.":"Für diese Veranstaltung ist noch kein Bild hinterlegt.";
- $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e.category_id||"";
+ const isNew=!e;
+ $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImage").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Vorhandenes Bild ist gespeichert.":"Für diese Veranstaltung ist noch kein Bild hinterlegt.";
+ $("editEventModal").querySelector("h2").textContent=isNew?"Veranstaltung anlegen":"Veranstaltung bearbeiten";$("editEventSave").textContent=isNew?"Veranstaltung veröffentlichen":"Änderungen speichern";
+ $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
  openModal("editEventModal");
 }
 $("editEventForm").addEventListener("submit",async ev=>{
