@@ -16,22 +16,27 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
   try {
-    const url = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const publicKey = Deno.env.get("VAPID_PUBLIC_KEY")!;
-    const privateKey = Deno.env.get("VAPID_PRIVATE_KEY")!;
-    const subject = Deno.env.get("VAPID_SUBJECT") || "mailto:heimburg-information@web.de";
-    if (!serviceKey || !publicKey || !privateKey) return reply({ error: "Push-Konfiguration fehlt." }, 503);
-    webpush.setVapidDetails(subject, publicKey, privateKey);
-    const db = createClient(url, serviceKey, { auth: { persistSession: false } });
     const body = await req.json();
     const action = String(body.action || "");
     const eventId = String(body.event_id || "");
     const allowedActions = ["new-submission", "published", "public-key", "public-subscribe", "public-unsubscribe", "admin-status", "admin-subscribe", "admin-unsubscribe"];
     if (!allowedActions.includes(action) || (["new-submission", "published"].includes(action) && !eventId)) return reply({ error: "Ungültige Anfrage." }, 400);
 
-    // Den öffentlichen Schlüssel aus derselben Funktion beziehen, die auch den Versand ausführt.
-    if (action === "public-key") return reply({ ok: true, publicKey });
+    // Den öffentlichen Schlüssel unabhängig von der Versandkonfiguration ausgeben.
+    // So bleibt die Anmeldung erreichbar, auch wenn ein privater Schlüssel korrigiert werden muss.
+    const publicKey = Deno.env.get("VAPID_PUBLIC_KEY")!;
+    if (action === "public-key") {
+      if (!publicKey) return reply({ error: "Öffentlicher Push-Schlüssel fehlt." }, 503);
+      return reply({ ok: true, publicKey });
+    }
+
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const privateKey = Deno.env.get("VAPID_PRIVATE_KEY")!;
+    const subject = Deno.env.get("VAPID_SUBJECT") || "mailto:heimburg-information@web.de";
+    if (!serviceKey || !publicKey || !privateKey) return reply({ error: "Push-Konfiguration fehlt." }, 503);
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
     let callerId: string | null = null;
     if (["published", "admin-status", "admin-subscribe", "admin-unsubscribe"].includes(action)) {
