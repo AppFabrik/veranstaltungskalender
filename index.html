@@ -398,7 +398,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
    const uploaded=await db.storage.from("event-images").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;newImagePath=path;uploadedImagePath=path;
   }else if($("editRemoveImage").checked)newImagePath=null;
   const frequency=$("editRepeat").value,repeatCount=Math.min(24,Math.max(1,Number($("editRepeatCount").value)||1));
-  const recurrence=existing?.recurrence?.generated?existing.recurrence:(frequency==="none"?null:{frequency,count:repeatCount,generated:true,series_id:eventId||crypto.randomUUID()});
+  const recurrence=existing?.recurrence?.generated?existing.recurrence:(frequency==="none"?{type:"none"}:{frequency,count:repeatCount,generated:true,series_id:eventId||crypto.randomUUID()});
   const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim(),image_path:newImagePath,recurrence};
   if(existing&&frequency!=="none"&&!existing.recurrence?.generated){
    const makeDate=(base,n)=>{const d=new Date(base);if(frequency==="weekly")d.setDate(d.getDate()+7*n);else if(frequency==="monthly"){const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));}else d.setFullYear(d.getFullYear()+n);return d;};
@@ -412,7 +412,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
   if(!parentUpdated&&createdCopyIds.length){const cleanup=await db.from("events").delete().in("id",createdCopyIds);if(cleanup.error)console.warn("Wiederholungstermine konnten nicht vollständig zurückgerollt werden:",cleanup.error.message);}
   if(!parentUpdated&&uploadedImagePath){const cleanup=await db.storage.from("event-images").remove([uploadedImagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);}
   toast(err.message||"Speichern fehlgeschlagen.");
- }finally{button.disabled=false;button.textContent="Änderungen speichern";}
+ }finally{button.disabled=false;button.textContent=$("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen";}
 });
 async function adminAction(action,id){
  const e=events.find(x=>x.id===id);if(!e)return;
