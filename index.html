@@ -359,13 +359,9 @@ async function requestCalendarNotificationPermission(status){
  if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen. "+getPushEnvironmentReport());
  if(Notification.permission==="granted")return "granted";
  status.textContent="Android-Freigabe wird geöffnet … "+getPushEnvironmentReport();
- let timer;
- try{
-  return await Promise.race([
-   Notification.requestPermission(),
-   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Android hat die Browserfreigabe nach 10 Sekunden nicht beantwortet. Bitte sende uns diese Diagnose: "+getPushEnvironmentReport())),10000);})
-  ]);
- }finally{clearTimeout(timer);}
+ // Gleicher direkter Browseraufruf wie im funktionierenden Push-Bereich von Heimburg erzählt.
+ // Keine zusätzliche Promise-Race-Zeitbegrenzung zwischen Klick und Freigabe.
+ return await Notification.requestPermission();
 }
 function openCalendarOutsideHomepage(status){
  const url=new URL(location.href);url.hash="";
