@@ -325,11 +325,24 @@ async function getCalendarPushRegistration(){
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
  const existing=await navigator.serviceWorker.getRegistration("./");
  const registration=existing||await withPushTimeout(
-  navigator.serviceWorker.register("./sw.js?v=12",{scope:"./"}),
+  navigator.serviceWorker.register("./sw.js?v=13",{scope:"./"}),
   "Die Kalender-App-Registrierung"
  );
- await withPushTimeout(navigator.serviceWorker.ready,"Der Kalender-App-Start");
+ if(!registration.active){
+  await withPushTimeout(new Promise((resolve,reject)=>{
+   const worker=registration.installing||registration.waiting;
+   if(!worker){reject(new Error("Der Kalender-Dienst konnte nicht gestartet werden."));return;}
+   const check=()=>{if(registration.active){worker.removeEventListener("statechange",check);resolve(registration);}else if(worker.state==="redundant"){worker.removeEventListener("statechange",check);reject(new Error("Der Kalender-Dienst konnte nicht installiert werden. Bitte die App vollständig schließen und erneut öffnen."));}};
+   worker.addEventListener("statechange",check);check();
+  }),"Der Kalender-Dienststart");
+ }
  return registration;
+}
+function isCalendarEmbedded(){return window.self!==window.top;}
+function openCalendarOutsideHomepage(status){
+ const url=new URL(location.href);url.hash="";
+ window.open(url.href,"_blank");
+ status.textContent="Der Kalender wurde separat geöffnet. Aktiviere Push bitte im neu geöffneten Kalender.";
 }
 async function ensureCalendarPushSubscription(onStatus){
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
@@ -365,7 +378,9 @@ async function refreshPublicPushButton(){
  }catch(err){button.disabled=false;button.dataset.enabled="false";status.textContent=err.message||"Push ist in diesem Browser nicht verfügbar.";}
 }
 $("togglePublicPush").addEventListener("click",async()=>{
- const button=$("togglePublicPush"),status=$("publicPushStatus");button.disabled=true;status.textContent=button.dataset.enabled==="true"?"Push wird ausgeschaltet …":"Push wird vorbereitet …";
+ const button=$("togglePublicPush"),status=$("publicPushStatus");
+ if(isCalendarEmbedded()&&button.dataset.enabled!=="true"){openCalendarOutsideHomepage(status);return;}
+ button.disabled=true;status.textContent=button.dataset.enabled==="true"?"Push wird ausgeschaltet …":"Browserfreigabe wird angefragt …";
  try{
   if(button.dataset.enabled==="true"){
    const registration=await getCalendarPushRegistration();const sub=await registration.pushManager.getSubscription();
@@ -386,6 +401,7 @@ $("togglePublicPush").addEventListener("click",async()=>{
 });
 $("fPushOptIn").addEventListener("change",async e=>{
  const status=$("fPushStatus");if(!e.target.checked){submitterPushSubscription=null;status.textContent="Keine Push-Benachrichtigung ausgewählt.";return}
+ if(isCalendarEmbedded()){e.target.checked=false;status.textContent="Eine Push-Mitteilung kann nur im eigenständig geöffneten Kalender aktiviert werden. Bitte den Kalender separat öffnen und den Vorschlag dort einreichen.";return;}
  status.textContent="Browserfreigabe wird angefragt …";
  try{
   if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
@@ -453,7 +469,8 @@ async function renderAdmin(){
   };
   try{await refreshPushButton();}catch(err){pushStatus.textContent=err.message||"Push-Status konnte nicht geladen werden.";}
   pushButton.addEventListener("click",async()=>{
-   pushButton.disabled=true;pushStatus.textContent="Push-Einstellungen werden gespeichert …";
+   if(isCalendarEmbedded()&&pushButton.dataset.enabled!=="true"){openCalendarOutsideHomepage(pushStatus);return;}
+   pushButton.disabled=true;pushStatus.textContent="Browserfreigabe wird angefragt …";
    try{
     if(pushButton.dataset.enabled==="true"){
      const registration=await getCalendarPushRegistration();deviceSubscription=await registration.pushManager.getSubscription();
@@ -686,6 +703,6 @@ installButton.addEventListener("click",async()=>{
  }
  toast("Bitte im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
 });
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=11").catch(err=>console.warn("Service Worker:",err)))}
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=13").catch(err=>console.warn("Service Worker:",err)))}
 </script>
 </body></html>
