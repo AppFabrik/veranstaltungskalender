@@ -464,6 +464,27 @@ async function init(){
  catch(err){console.error(err);$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
 }
 init();
+
+// Jimdo-Einbettung: tatsächliche Kalenderhöhe an die umgebende Seite melden.
+(function(){
+ let lastHeight=0, frame=null;
+ function reportHeight(){
+  const height=Math.max(document.documentElement.scrollHeight,document.body?.scrollHeight||0);
+  if(height!==lastHeight){lastHeight=height;window.parent.postMessage({type:"heimburg-calendar-height",height},"*");}
+ }
+ if(window.parent!==window){
+  if("ResizeObserver" in window){
+   const observer=new ResizeObserver(reportHeight);
+   observer.observe(document.documentElement);
+   if(document.body)observer.observe(document.body);
+  }
+  window.addEventListener("load",reportHeight);
+  window.addEventListener("resize",reportHeight);
+  new MutationObserver(reportHeight).observe(document.documentElement,{childList:true,subtree:true,attributes:true});
+  [100,500,1200,2500].forEach(delay=>setTimeout(reportHeight,delay));
+ }
+})();
+
 let installPromptEvent=null;
 const installButton=$("installApp");
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPromptEvent=event;installButton.hidden=false;});
