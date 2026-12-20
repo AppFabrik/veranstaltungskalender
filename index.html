@@ -426,7 +426,7 @@ $("fPushOptIn").addEventListener("change",async e=>{
  status.textContent="Browserfreigabe wird angefragt …";
  try{
   if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
-  const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+  const permission=await requestCalendarNotificationPermission(status);
   if(permission!=="granted")throw new Error(permission==="denied"?"Benachrichtigungen sind für diese Website blockiert.":"Die Browserfreigabe wurde nicht erteilt.");
   submitterPushSubscription=await createCalendarPushSubscription();status.textContent="Push aktiviert. Du erhältst eine Nachricht nach der Freigabe."
  }
