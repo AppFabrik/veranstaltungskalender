@@ -409,7 +409,10 @@ async function renderAdmin(){
   $("goPending").addEventListener("click",()=>switchAdmin("pending"));
    const pushButton=$("toggleCalendarPush"),pushStatus=$("adminPushStatus");let deviceSubscription=null;
   const refreshPushButton=async()=>{
-   const {data,error}=await db.functions.invoke("calendar-push",{body:{action:"admin-status"}});
+   const registration=await getCalendarPushRegistration();
+   deviceSubscription=await registration.pushManager.getSubscription();
+   if(!deviceSubscription){pushButton.dataset.enabled="false";pushButton.textContent="Push auf diesem Gerät einschalten";return;}
+   const {data,error}=await db.functions.invoke("calendar-push",{body:{action:"admin-status",endpoint:deviceSubscription.endpoint}});
    if(error)throw error;
    pushButton.dataset.enabled=String(!!data?.subscribed);
    pushButton.textContent=data?.subscribed?"Push auf diesem Gerät ausschalten":"Push auf diesem Gerät einschalten";
