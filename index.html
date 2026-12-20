@@ -381,46 +381,41 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function importEventText(){
- const raw=$("eventTextImport").value.trim();
- const message=$("eventTextImportMessage");
+ const raw=$("eventTextImport").value.trim(),message=$("eventTextImportMessage");
  if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
- const lines=raw.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
- const plain=line=>line.replace(/^#+\\s*/,"").replace(/\\*\\*/g,"").replace(/^\\*|\\*$/g,"").trim();
- const labelValue=(names)=>{
-  const pattern=new RegExp("^\\\\*{0,2}\\\\s*(?:"+names+")\\\\s*:?\\\\s*\\\\*{0,2}\\\\s*(.*)$","i");
-  for(let i=0;i<lines.length;i++){const m=lines[i].match(pattern);if(m&&m[1].trim())return plain(m[1]);if(m){for(let j=i+1;j<lines.length;j++)if(plain(lines[j]))return plain(lines[j]);}}
+ const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const plain=x=>x.replace(/^#+\s*/,"").replace(/\*\*/g,"").replace(/^\*|\*$/g,"").trim();
+ const getLabel=(names)=>{
+  for(let i=0;i<lines.length;i++){
+   const line=plain(lines[i]),p=line.indexOf(":");
+   if(p>=0&&names.includes(line.slice(0,p).trim().toLocaleLowerCase("de"))){
+    const value=line.slice(p+1).trim();if(value)return plain(value);
+    for(let j=i+1;j<lines.length;j++)if(plain(lines[j]))return plain(lines[j]);
+   }
+  }
   return "";
  };
- let title=labelValue("Titel|Veranstaltungstitel");
- if(!title){
-  const strong=raw.match(/\\*\\*([^*]+(?:\\n[^*]+)*)\\*\\*/);
-  if(strong)title=plain(strong[1].replace(/\\s*\\n\\s*/g," "));
- }
- const headingIndex=lines.findIndex(line=>/^#\\s+/.test(line));
- let location=labelValue("Ort|Veranstaltungsort");
- if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
- let organizer=labelValue("Veranstalter|Veranstalter\\s*\\/\\s*Verein|Organisator");
+ let title=getLabel(["titel","veranstaltungstitel"]);
+ if(!title){const strong=raw.match(/\*\*([\s\S]*?)\*\*/);if(strong)title=plain(strong[1].replace(/\s*\n\s*/g," "));}
+ const headingIndex=lines.findIndex(x=>/^#\s+/.test(x));
+ let location=getLabel(["ort","veranstaltungsort"]);if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
+ let organizer=getLabel(["veranstalter","veranstalter / verein","organisator"]);
  if(!organizer&&headingIndex>0)organizer=lines.slice(0,headingIndex).map(plain).filter(Boolean).join(" ");
- const dateLine=lines.find(line=>/\\d{1,2}\\.\\s*\\d{1,2}\\./.test(line)&&/\\d{1,2}[:. ]\\d{2}\\s*Uhr/i.test(line));
- const dateMatch=dateLine&&dateLine.match(/(\\d{1,2})\\.\\s*(\\d{1,2})\\.(?:\\s*(\\d{4}))?.*?(\\d{1,2})[:.](\\d{2})\\s*Uhr/i);
- if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht erkannt. Bitte den vollständigen Text einschließlich Datums- und Uhrzeitangabe einfügen.";return;}
- const day=Number(dateMatch[1]),month=Number(dateMatch[2]),hour=Number(dateMatch[4]),minute=Number(dateMatch[5]);
- let year=dateMatch[3]?Number(dateMatch[3]):new Date().getFullYear();
- let date=new Date(year,month-1,day,hour,minute,0,0);
- if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das erkannte Datum oder die Uhrzeit ist ungültig.";return;}
- if(!dateMatch[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute,0,0);
+ const dateLine=lines.find(x=>/\d{1,2}\.\s*\d{1,2}\./.test(x)&&/\d{1,2}[:.]\d{2}\s*Uhr/i.test(x));
+ const dm=dateLine&&dateLine.match(/(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{4}))?.*?(\d{1,2})[:.](\d{2})\s*Uhr/i);
+ if(!title||!dm){message.textContent="Titel oder Datum/Uhrzeit wurden nicht erkannt. Bitte den vollständigen Text einschließlich Datum und Uhrzeit einfügen.";return;}
+ const day=+dm[1],month=+dm[2],hour=+dm[4],minute=+dm[5];let year=dm[3]?+dm[3]:new Date().getFullYear();
+ let date=new Date(year,month-1,day,hour,minute);
+ if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das Datum oder die Uhrzeit ist ungültig.";return;}
+ if(!dm[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute);
  const pad=n=>String(n).padStart(2,"0");
- $("editTitle").value=title.slice(0,140);
- if(organizer)$("editOrganizer").value=organizer.slice(0,120);
- if(location)$("editLocation").value=location.slice(0,180);
+ $("editTitle").value=title.slice(0,140);if(organizer)$("editOrganizer").value=organizer.slice(0,120);if(location)$("editLocation").value=location.slice(0,180);
  $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(hour)+":"+pad(minute);
- $("editEnd").value="";
- $("editRepeat").value="none";$("editRepeatCount").value="3";
- const description=labelValue("Beschreibung");
- $("editDescription").value=(description||title+" am "+date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".").slice(0,5000);
- const category=categories.find(item=>/kirche|gottesdienst|relig|kultur/i.test([item.name,item.slug||"",item.description||""].join(" ")));
- if(category)$("editCategory").value=category.id;
- message.textContent="Übernahme erfolgreich: Titel, Veranstalter, Ort und Beginn wurden eingetragen. Bitte Angaben prüfen.";
+ $("editEnd").value="";$("editRepeat").value="none";$("editRepeatCount").value="3";
+ const description=getLabel(["beschreibung"]);
+ $("editDescription").value=(description||title+" am "+date.toLocaleDateString("de-DE")+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".").slice(0,5000);
+ const category=categories.find(x=>/kirche|gottesdienst|relig|kultur/i.test([x.name,x.slug||"",x.description||""].join(" ")));if(category)$("editCategory").value=category.id;
+ message.textContent="Übernahme erfolgreich. Bitte die eingetragenen Angaben kurz prüfen.";
 }
 $("eventTextImportButton").addEventListener("click",importEventText);
 function openEventEditor(e){
