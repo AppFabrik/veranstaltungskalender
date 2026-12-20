@@ -115,7 +115,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
 <div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><div class="form-field"><label for="editRepeatCount">Zusätzliche Termine (1–24)</label><input class="form-control" id="editRepeatCount" type="number" min="1" max="24" value="3"><div class="form-help">Anzahl der weiteren Termine zusätzlich zum ersten Termin.</div></div>
-<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full" style="border:1px solid var(--line);border-radius:14px;padding:16px"><h3 style="margin:0 0 6px;font-size:16px">Möglichkeit 1: Normaler Bild-Upload</h3><div class="form-help" style="margin:0 0 10px">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung.</div><label for="editImageNormal">Bilddatei auswählen (JPG, PNG oder WebP; max. 10 MB)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help">Das ausgewählte Originalbild erscheint anschließend direkt bei der Veranstaltung.</div><div class="form-help" id="editImageHelp" style="margin-top:8px"></div></div><div class="form-field full" style="border:1px solid var(--line);border-radius:14px;padding:16px"><h3 style="margin:0 0 6px;font-size:16px">Möglichkeit 2: Bild mit KI bearbeiten</h3><div class="form-help" style="margin:0 0 10px">Dieser Weg ist unabhängig vom normalen Upload. Die KI versucht, sichtbare Schrift und grafische Beschriftungen aus dem Bild zu entfernen. Das bearbeitete Ergebnis wird für die Veranstaltung verwendet.</div><label for="editImageAI">Bild für die KI-Bearbeitung auswählen (JPG, PNG oder WebP; max. 10 MB)</label><input class="form-control" id="editImageAI" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageAIHelp">Nur verwenden, wenn das Bild vorher durch die KI bearbeitet werden soll.</div></div><div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
+<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImageNormal">Veranstaltungsbild (normaler Upload)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung. JPG, PNG oder WebP, maximal 10 MB.</div></div><div class="form-field full" style="border:1px solid var(--line);border-radius:14px;padding:16px"><h3 style="margin:0 0 6px;font-size:16px">Optional: Plakat mit KI auswerten und Bild bearbeiten</h3><div class="form-help" style="margin:0 0 10px">Plakat auswählen und auf „Generieren“ klicken. Die KI liest die Veranstaltungsangaben aus, trägt sie in die Formularfelder ein und erstellt eine Bildversion ohne sichtbare Beschriftung. Danach kannst du beides prüfen, bevor du veröffentlichst.</div><label for="editImageAI">Plakat für die KI auswählen (JPG, PNG oder WebP; max. 10 MB)</label><input class="form-control" id="editImageAI" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-actions" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn btn-primary" id="editImageGenerate">Generieren</button><span class="form-help" id="editImageAIHelp">Noch keine KI-Bearbeitung durchgeführt.</span></div><div id="editAiPreview" style="display:none;margin-top:14px"><h4 style="margin:0 0 8px">Vorschau des KI-Ergebnisses</h4><img id="editAiPreviewImage" alt="Vorschau des von der KI bearbeiteten Veranstaltungsbildes" style="display:block;width:100%;max-height:360px;object-fit:contain;background:var(--surface);border:1px solid var(--line);border-radius:10px"><div class="form-help" style="margin-top:8px">Die erkannten Angaben stehen in den Formularfeldern oben. Bitte kontrolliere sie vor der Veröffentlichung.</div></div></div><div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -388,6 +388,43 @@ function openEventEditor(e){
  $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
  openModal("editEventModal");
 }
+$("editImageAI").addEventListener("change",()=>{preparedAiFile=null;preparedAiImagePath=null;$("editAiPreview").style.display="none";$("editImageAIHelp").textContent="Bitte auf „Generieren“ klicken, um das Plakat auszuwerten.";});
+$("editImageNormal").addEventListener("change",()=>{if($("editImageNormal").files[0]){$("editImageAI").value="";preparedAiFile=null;preparedAiImagePath=null;$("editAiPreview").style.display="none";}});
+$("editImageGenerate").addEventListener("click",async()=>{
+ const button=$("editImageGenerate"),file=$("editImageAI").files[0];
+ if(!file){toast("Bitte zuerst ein Plakat für die KI auswählen.");return;}
+ if($("editImageNormal").files[0]){$("editImageNormal").value="";toast("Der normale Bild-Upload wurde abgewählt. Es wird der KI-Bildweg verwendet.");}
+ if(file.size>10*1024*1024){toast("Das Bild darf maximal 10 MB groß sein.");return;}
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");return;}
+ button.disabled=true;button.textContent="Wird generiert …";$("editImageAIHelp").textContent="Die KI liest das Plakat aus und bearbeitet das Bild. Bitte warten …";
+ $("editAiPreview").style.display="none";
+ try{
+  const formData=new FormData();formData.append("image",file,file.name);
+  const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
+  if(error)throw new Error(error.message||"Die KI-Auswertung/Bildbearbeitung ist fehlgeschlagen.");
+  if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
+  preparedAiFile=file;preparedAiImagePath=data.image_path;
+  const extracted=data.event_data||{};
+  const put=(id,value)=>{const field=$(id);if(field&&value!==null&&value!==undefined&&String(value).trim())field.value=String(value).trim();};
+  put("editTitle",extracted.title);put("editOrganizer",extracted.organizer);put("editLocation",extracted.location);put("editWebsite",extracted.website);put("editDescription",extracted.description);
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(extracted.date||"")?extracted.date:"";
+  const startTime=/^\d{2}:\d{2}$/.test(extracted.start_time||"")?extracted.start_time:"";
+  const endTime=/^\d{2}:\d{2}$/.test(extracted.end_time||"")?extracted.end_time:"";
+  if(date&&startTime)$("editStart").value=date+"T"+startTime;
+  if(date&&endTime)$("editEnd").value=date+"T"+endTime;
+  if(extracted.category){
+   const wanted=String(extracted.category).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");
+   const match=categories.find(c=>{const name=String(c.name||"").toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");return name===wanted||name.includes(wanted)||wanted.includes(name);});
+   if(match)$("editCategory").value=match.id;
+  }
+  const preview=db.storage.from("event-images").getPublicUrl(data.image_path).data.publicUrl;
+  $("editAiPreviewImage").src=preview;$("editAiPreview").style.display="block";
+  const notes=String(extracted.notes||"").trim();
+  $("editImageAIHelp").textContent="KI-Ergebnis erstellt. Bild und Formularangaben bitte prüfen."+(notes?" Hinweis: "+notes:"");
+  toast("KI-Ergebnis erstellt. Bitte Vorschau und Formular prüfen.");
+ }catch(err){preparedAiFile=null;preparedAiImagePath=null;$("editImageAIHelp").textContent="Generierung fehlgeschlagen. Bitte erneut versuchen.";toast(err.message||"KI-Generierung fehlgeschlagen.");}
+ finally{button.disabled=false;button.textContent="Generieren";}
+});
 $("editEventForm").addEventListener("submit",async ev=>{
  ev.preventDefault();const button=$("editEventSave");button.disabled=true;button.textContent="Wird gespeichert …";
  let uploadedImagePath=null,createdCopyIds=[],parentUpdated=false;
@@ -406,38 +443,8 @@ $("editEventForm").addEventListener("submit",async ev=>{
    if(selectedFile.size>10*1024*1024)throw new Error("Das Bild darf maximal 10 MB groß sein.");
    if(!["image/jpeg","image/png","image/webp"].includes(selectedFile.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");
    if(aiFile){
-    if(preparedAiFile===aiFile&&preparedAiImagePath){
-     newImagePath=preparedAiImagePath;uploadedImagePath=preparedAiImagePath;
-    }else{
-     button.textContent="Plakat wird ausgewertet und Bild bearbeitet …";
-     toast("Die KI liest die Veranstaltungsangaben aus und bearbeitet das Bild. Bitte einen Moment warten.");
-     const formData=new FormData();formData.append("image",aiFile,aiFile.name);
-     const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
-     if(error)throw new Error(error.message||"Die KI-Auswertung/Bildbearbeitung ist fehlgeschlagen.");
-     if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
-     newImagePath=data.image_path;uploadedImagePath=newImagePath;
-     preparedAiFile=aiFile;preparedAiImagePath=newImagePath;
-     const extracted=data.event_data||{};
-     const fillIfEmpty=(id,value)=>{const field=$(id);if(field&&value&& !field.value.trim())field.value=String(value).trim();};
-     fillIfEmpty("editTitle",extracted.title);
-     fillIfEmpty("editOrganizer",extracted.organizer);
-     fillIfEmpty("editLocation",extracted.location);
-     fillIfEmpty("editWebsite",extracted.website);
-     fillIfEmpty("editDescription",extracted.description);
-     const date=/^\d{4}-\d{2}-\d{2}$/.test(extracted.date||"")?extracted.date:"";
-     const startTime=/^\d{2}:\d{2}$/.test(extracted.start_time||"")?extracted.start_time:"";
-     const endTime=/^\d{2}:\d{2}$/.test(extracted.end_time||"")?extracted.end_time:"";
-     if(date&&startTime&&!$("editStart").value)$("editStart").value=date+"T"+startTime;
-     if(date&&endTime&&!$("editEnd").value)$("editEnd").value=date+"T"+endTime;
-     if(extracted.category&&!$("editCategory").value){
-      const wanted=String(extracted.category).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");
-      const match=categories.find(c=>{const name=String(c.name||"").toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");return name===wanted||name.includes(wanted)||wanted.includes(name);});
-      if(match)$("editCategory").value=match.id;
-     }
-     const notes=String(extracted.notes||"").trim();
-     toast("Angaben wurden in die Formularfelder übernommen. Bitte prüfen und anschließend erneut auf „Angaben prüfen & speichern“ tippen."+ (notes?" Hinweis: "+notes:""));
-     return;
-    }
+    if(preparedAiFile!==aiFile||!preparedAiImagePath)throw new Error("Bitte zuerst im KI-Bereich auf „Generieren“ klicken und das Ergebnis prüfen.");
+    newImagePath=preparedAiImagePath;uploadedImagePath=preparedAiImagePath;
    }else{
     button.textContent="Originalbild wird hochgeladen …";
     const ext=(normalFile.name.split(".").pop()||"jpg").toLowerCase();
@@ -462,7 +469,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
   if(!parentUpdated&&createdCopyIds.length){const cleanup=await db.from("events").delete().in("id",createdCopyIds);if(cleanup.error)console.warn("Wiederholungstermine konnten nicht vollständig zurückgerollt werden:",cleanup.error.message);}
   if(!parentUpdated&&uploadedImagePath){const cleanup=await db.storage.from("event-images").remove([uploadedImagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);}
   toast(err.message||"Speichern fehlgeschlagen.");
- }finally{button.disabled=false;button.textContent=(preparedAiFile&&preparedAiFile===$("editImageAI").files[0])?"Angaben prüfen & speichern":($("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen");}
+ }finally{button.disabled=false;button.textContent=$("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen";}
 });
 async function adminAction(action,id){
  const e=events.find(x=>x.id===id);if(!e)return;
