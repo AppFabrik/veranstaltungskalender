@@ -475,6 +475,20 @@ async function restoreSession(){
 function openAdmin(){if(!currentAdmin){openLogin();return}openModal("adminModal");$("adminWelcome").textContent="Angemeldet als "+(currentAdmin.email||"Administrator");renderAdmin()}
 $("logoutButton").addEventListener("click",async()=>{await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();toast("Du wurdest abgemeldet.")});
 document.querySelectorAll("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>{activeAdminTab=b.dataset.adminTab;document.querySelectorAll("[data-admin-tab]").forEach(x=>x.classList.toggle("active",x===b));renderAdmin()}));
+async function invokeAdminCalendarPush(body){
+ const {data,error:sessionError}=await db.auth.getSession();
+ if(sessionError)throw sessionError;
+ const accessToken=data.session?.access_token;
+ if(!accessToken)throw new Error("Deine Admin-Anmeldung ist abgelaufen. Bitte melde dich erneut an.");
+ const {data:result,error}=await db.functions.invoke("calendar-push",{body,headers:{Authorization:"Bearer "+accessToken}});
+ if(error){
+  let detail=error.message||"Unbekannter Fehler";
+  try{const response=error.context;if(response&&typeof response.clone==="function"){const payload=await response.clone().json();if(payload?.error)detail=payload.error;}}catch(_){}
+  throw new Error(detail);
+ }
+ if(result?.error)throw new Error(result.error);
+ return result;
+}
 async function renderAdmin(){
  const box=$("adminContent");
  if(activeAdminTab==="overview"){
@@ -486,7 +500,7 @@ async function renderAdmin(){
    const registration=await getCalendarPushRegistration();
    deviceSubscription=await registration.pushManager.getSubscription();
    if(!deviceSubscription){pushButton.dataset.enabled="false";pushButton.textContent="Push auf diesem Gerät einschalten";return;}
-   const {data,error}=await db.functions.invoke("calendar-push",{body:{action:"admin-status",endpoint:deviceSubscription.endpoint}});
+   const data=await invokeAdminCalendarPush({action:"admin-status",endpoint:deviceSubscription.endpoint});
    if(error)throw error;
    pushButton.dataset.enabled=String(!!data?.subscribed);
    pushButton.textContent=data?.subscribed?"Push auf diesem Gerät ausschalten":"Push auf diesem Gerät einschalten";
@@ -498,15 +512,14 @@ async function renderAdmin(){
    try{
     if(pushButton.dataset.enabled==="true"){
      const registration=await getCalendarPushRegistration();deviceSubscription=await registration.pushManager.getSubscription();
-     if(deviceSubscription){const {error}=await db.functions.invoke("calendar-push",{body:{action:"admin-unsubscribe",endpoint:deviceSubscription.endpoint}});if(error)throw error;await deviceSubscription.unsubscribe();deviceSubscription=null;}
+     if(deviceSubscription){await invokeAdminCalendarPush({action:"admin-unsubscribe",endpoint:deviceSubscription.endpoint});await deviceSubscription.unsubscribe();deviceSubscription=null;}
      pushStatus.textContent="Push ist für dieses Gerät ausgeschaltet.";
     }else{
      if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
      const permission=await requestCalendarNotificationPermission(pushStatus);
      if(permission!=="granted")throw new Error(permission==="denied"?"Benachrichtigungen sind für diese Website blockiert. Bitte erlaube sie in den Browser-Einstellungen.":"Die Browserfreigabe wurde nicht erteilt.");
      deviceSubscription=await ensureCalendarPushSubscription();
-     const {error}=await db.functions.invoke("calendar-push",{body:{action:"admin-subscribe",subscription:deviceSubscription.toJSON()}});
-     if(error)throw error;
+     await invokeAdminCalendarPush({action:"admin-subscribe",subscription:deviceSubscription.toJSON()});
      pushStatus.textContent="Push ist für dieses Gerät eingeschaltet.";
     }
     await refreshPushButton();
