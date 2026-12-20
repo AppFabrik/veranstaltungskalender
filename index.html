@@ -457,7 +457,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
   const eventId=$("editEventId").value,existing=eventId?events.find(x=>x.id===eventId):null;if(eventId&&!existing)throw new Error("Die Veranstaltung wurde nicht gefunden. Bitte lade die Verwaltung neu.");
   let newImagePath=existing?.image_path||null;
   const normalFile=$("editImageNormal").files[0],aiFile=$("editImageAI").files[0];
-  if(normalFile&&aiFile)throw new Error("Bitte entscheide dich für genau einen Weg: normalen Bild-Upload oder KI-Bildbearbeitung.");
+  if(normalFile&&aiFile)throw new Error("Bitte entscheide dich für genau einen Weg: normalen Bild-Upload oder Plakat-Texterkennung.");
   const selectedFile=normalFile||aiFile;
   if(selectedFile){
    if(selectedFile.size>10*1024*1024)throw new Error("Das Bild darf maximal 10 MB groß sein.");
