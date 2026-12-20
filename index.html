@@ -341,10 +341,17 @@ async function getCalendarPushRegistration(){
 function isCalendarEmbedded(){return window.self!==window.top;}
 function getPushEnvironmentReport(){
  const standalone=window.matchMedia?.("(display-mode: standalone)").matches||window.navigator.standalone===true;
+ const activation=navigator.userActivation;
+ const browser=navigator.userAgent.match(/(SamsungBrowser|Chrome|Firefox|Edg)\\/([0-9.]+)/);
  return "Diagnose: Freigabe="+("Notification" in window?Notification.permission:"nicht unterstützt")+
   " · sicherer Kontext="+(window.isSecureContext?"ja":"nein")+
   " · App-Modus="+(standalone?"installiert":"Browserfenster")+
   " · eingebettet="+(isCalendarEmbedded()?"ja":"nein")+
+  " · Klickaktivierung="+(activation?(activation.isActive?"aktiv":"nicht aktiv"):"unbekannt")+
+  " · zuvor aktiviert="+(activation?(activation.hasBeenActive?"ja":"nein"):"unbekannt")+
+  " · Sichtbarkeit="+document.visibilityState+
+  " · Browser="+(browser?browser[1]+" "+browser[2]:"nicht erkannt")+
+  " · Herkunft="+location.origin+
   " · Service Worker="+("serviceWorker" in navigator?"ja":"nein")+
   " · PushManager="+("PushManager" in window?"ja":"nein");
 }
