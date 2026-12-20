@@ -401,7 +401,18 @@ $("editImageGenerate").addEventListener("click",async()=>{
  try{
   const formData=new FormData();formData.append("image",file,file.name);
   const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
-  if(error)throw new Error(error.message||"Die KI-Auswertung/Bildbearbeitung ist fehlgeschlagen.");
+  if(error){
+   let detail=error.message||"Die KI-Auswertung/Bildbearbeitung ist fehlgeschlagen.";
+   try{
+    const response=error.context;
+    if(response&&typeof response.json==="function"){
+     const body=await response.clone().json();
+     if(body?.error)detail=String(body.error);
+     else if(body?.message)detail=String(body.message);
+    }
+   }catch(_){}
+   throw new Error(detail);
+  }
   if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
   preparedAiFile=file;preparedAiImagePath=data.image_path;
   const extracted=data.event_data||{};
