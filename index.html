@@ -107,7 +107,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="admin-layout"><nav class="admin-nav"><div class="nav-caption">ARBEITSBEREICH</div><button class="active" data-admin-tab="overview">◫ &nbsp; Übersicht</button><button data-admin-tab="pending">◷ &nbsp; Eingänge</button><button data-admin-tab="events">▤ &nbsp; Veranstaltungen</button><button data-admin-tab="archive">▣ &nbsp; Archiv</button><button data-admin-tab="categories">◈ &nbsp; Kategorien</button><button data-admin-tab="settings">⚙ &nbsp; Seiteneinstellungen</button></nav>
 <div class="admin-content" id="adminContent"><div class="empty-state">Verwaltung wird geladen …</div></div></div>
 </div></div>
-<div class="modal-backdrop" id="editEventModal"><div class="modal"><div class="modal-head"><h2>Veranstaltung bearbeiten</h2><button class="close-btn" data-close="editEventModal">×</button></div><div class="modal-body"><form id="editEventForm"><input type="hidden" id="editEventId"><div class="form-grid">
+<div class="modal-backdrop" id="editEventModal"><div class="modal"><div class="modal-head"><h2>Veranstaltung bearbeiten</h2><button class="close-btn" data-close="editEventModal">×</button></div><div class="modal-body"><form id="editEventForm"><input type="hidden" id="editEventId"><div class="notice" style="margin-bottom:16px"><strong>Veranstaltung aus Text übernehmen</strong><div class="form-help" style="margin:5px 0 10px">Füge hier den kompletten Ankündigungstext ein. Der Kalender verteilt die erkannten Angaben auf die passenden Felder. Bitte anschließend alles kurz prüfen.</div><textarea class="form-control" id="eventTextImport" rows="5" placeholder="Hier den gesamten Veranstaltungstext einfügen …"></textarea><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn btn-quiet btn-small" id="eventTextImportButton">Text auf Felder verteilen</button><span id="eventTextImportMessage" class="form-help" aria-live="polite"></span></div></div><div class="form-grid">
 <div class="form-field full"><label for="editTitle">Titel</label><input class="form-control" id="editTitle" required maxlength="140"></div>
 <div class="form-field"><label for="editOrganizer">Veranstalter / Verein</label><input class="form-control" id="editOrganizer" required maxlength="120"></div>
 <div class="form-field"><label for="editCategory">Kategorie</label><select class="form-control" id="editCategory" required></select></div>
@@ -380,6 +380,58 @@ async function renderAdmin(){
 }
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
+function importEventText(){
+ const raw=$("eventTextImport").value.trim();
+ const message=$("eventTextImportMessage");
+ if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
+ const lines=raw.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+ const clean=line=>line.replace(/^#+\\s*/,"").replace(/^\\*+|\\*+$/g,"").trim();
+ const titleMatch=raw.match(/\\*\\*([\\s\\S]*?)\\*\\*/);
+ let title=titleMatch?titleMatch[1].replace(/\\s*\\n\\s*/g," ").trim():"";
+ if(!title){
+  const candidate=lines.find(line=>!/^#/.test(line)&&!/(\\d{1,2}\\.\\d{1,2}.*\\d{1,2}:\\d{2})/.test(line));
+  title=candidate?clean(candidate):"";
+ }
+ const headingIndex=lines.findIndex(line=>/^#\\s+/.test(line));
+ let location=headingIndex>=0?clean(lines[headingIndex]):"";
+ if(!location){
+  const locationLine=lines.find(line=>/^(ort|veranstaltungsort)\\s*:/i.test(line));
+  if(locationLine)location=locationLine.replace(/^[^:]+:/,"").trim();
+ }
+ let organizer="";
+ if(headingIndex>0){
+  organizer=lines.slice(0,headingIndex).filter(line=>!/^\\*+/.test(line)).map(clean).join(" ").trim();
+ }else{
+  const organizerLine=lines.find(line=>/^(veranstalter|organisator)\\s*:/i.test(line));
+  if(organizerLine)organizer=organizerLine.replace(/^[^:]+:/,"").trim();
+ }
+ if(!organizer){
+  const organizerLabel=raw.match(/(?:Veranstalter|Organisator)\\s*:\\s*([^\\n]+)/i);
+  if(organizerLabel)organizer=organizerLabel[1].trim();
+ }
+ const dateMatch=raw.match(/(?:\\b(\\d{1,2})\\.\\s*(\\d{1,2})\\.(?:\\s*(\\d{2,4}))?)[^\\n]*?\\b(\\d{1,2})[:.](\\d{2})\\s*Uhr/i);
+ if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht eindeutig erkannt. Bitte die Felder ergänzen.";return;}
+ const day=Number(dateMatch[1]),month=Number(dateMatch[2]);
+ let year=dateMatch[3]?Number(dateMatch[3]):new Date().getFullYear();
+ if(year<100)year+=2000;
+ const hour=Number(dateMatch[4]),minute=Number(dateMatch[5]);
+ let date=new Date(year,month-1,day,hour,minute,0,0);
+ if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das Datum oder die Uhrzeit ist ungültig.";return;}
+ if(!dateMatch[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute,0,0);
+ const pad=n=>String(n).padStart(2,"0");
+ $("editTitle").value=title.slice(0,140);
+ if(organizer)$("editOrganizer").value=organizer.slice(0,120);
+ if(location)$("editLocation").value=location.slice(0,180);
+ $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(date.getHours())+":"+pad(date.getMinutes());
+ $("editEnd").value="";
+ $("editRepeat").value="none";$("editRepeatCount").value="3";
+ const description=title+" am "+date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".";
+ $("editDescription").value=description;
+ const category=categories.find(item=>/kirche|gottesdienst|relig|kultur/i.test([item.name,item.slug||"",item.description||""].join(" ")));
+ if(category)$("editCategory").value=category.id;
+ message.textContent="Erkannte Angaben wurden eingesetzt. Bitte insbesondere Kategorie und Beschreibung prüfen.";
+}
+$("eventTextImportButton").addEventListener("click",importEventText);
 function openEventEditor(e){
  const isNew=!e;
  $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImageNormal").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Für diese Veranstaltung ist bereits ein Bild gespeichert. Ein neuer normaler Upload ersetzt es.":"Noch kein Bild hinterlegt.";
