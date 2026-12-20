@@ -424,9 +424,9 @@ $("editEventForm").addEventListener("submit",async ev=>{
      fillIfEmpty("editLocation",extracted.location);
      fillIfEmpty("editWebsite",extracted.website);
      fillIfEmpty("editDescription",extracted.description);
-     const date=/^\\d{4}-\\d{2}-\\d{2}$/.test(extracted.date||"")?extracted.date:"";
-     const startTime=/^\\d{2}:\\d{2}$/.test(extracted.start_time||"")?extracted.start_time:"";
-     const endTime=/^\\d{2}:\\d{2}$/.test(extracted.end_time||"")?extracted.end_time:"";
+     const date=/^\d{4}-\d{2}-\d{2}$/.test(extracted.date||"")?extracted.date:"";
+     const startTime=/^\d{2}:\d{2}$/.test(extracted.start_time||"")?extracted.start_time:"";
+     const endTime=/^\d{2}:\d{2}$/.test(extracted.end_time||"")?extracted.end_time:"";
      if(date&&startTime&&!$("editStart").value)$("editStart").value=date+"T"+startTime;
      if(date&&endTime&&!$("editEnd").value)$("editEnd").value=date+"T"+endTime;
      if(extracted.category&&!$("editCategory").value){
