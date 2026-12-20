@@ -114,7 +114,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="form-field"><label for="editLocation">Veranstaltungsort</label><input class="form-control" id="editLocation" required maxlength="180"></div>
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
-<div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><div class="form-field"><label for="editRepeatCount">Zusätzliche Termine (1–24)</label><input class="form-control" id="editRepeatCount" type="number" min="1" max="24" value="3"><div class="form-help">Anzahl der weiteren Termine zusätzlich zum ersten Termin.</div></div>
+<div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><input type="hidden" id="editRepeatCount" value="3">
 <div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImageNormal">Veranstaltungsbild (normaler Upload)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung. JPG, PNG oder WebP, maximal 10 MB.</div></div><div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
@@ -381,55 +381,41 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function importEventText(){
- const raw=$("eventTextImport").value.trim();
- const message=$("eventTextImportMessage");
+ const raw=$("eventTextImport").value.trim(),message=$("eventTextImportMessage");
  if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
- const lines=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
- const clean=line=>line.replace(/^#+\s*/,"").replace(/^\*+|\*+$/g,"").trim();
- const titleMatch=raw.match(/\*\*([\s\S]*?)\*\*/);
- let title=titleMatch?titleMatch[1].replace(/\s*\n\s*/g," ").trim():"";
- if(!title){
-  const candidate=lines.find(line=>!/^#/.test(line)&&!/(\d{1,2}\.\d{1,2}.*\d{1,2}:\d{2})/.test(line));
-  title=candidate?clean(candidate):"";
- }
- const headingIndex=lines.findIndex(line=>/^#\s+/.test(line));
- let location=headingIndex>=0?clean(lines[headingIndex]):"";
- if(!location){
-  const locationLine=lines.find(line=>/^(ort|veranstaltungsort)\s*:/i.test(line));
-  if(locationLine)location=locationLine.replace(/^[^:]+:/,"").trim();
- }
- let organizer="";
- if(headingIndex>0){
-  organizer=lines.slice(0,headingIndex).filter(line=>!/^\*+/.test(line)).map(clean).join(" ").trim();
- }else{
-  const organizerLine=lines.find(line=>/^(veranstalter|organisator)\s*:/i.test(line));
-  if(organizerLine)organizer=organizerLine.replace(/^[^:]+:/,"").trim();
- }
- if(!organizer){
-  const organizerLabel=raw.match(/(?:Veranstalter|Organisator)\s*:\s*([^\n]+)/i);
-  if(organizerLabel)organizer=organizerLabel[1].trim();
- }
- const dateMatch=raw.match(/(?:\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?)[^\n]*?\b(\d{1,2})[:.](\d{2})\s*Uhr/i);
- if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht eindeutig erkannt. Bitte die Felder ergänzen.";return;}
- const day=Number(dateMatch[1]),month=Number(dateMatch[2]);
- let year=dateMatch[3]?Number(dateMatch[3]):new Date().getFullYear();
- if(year<100)year+=2000;
- const hour=Number(dateMatch[4]),minute=Number(dateMatch[5]);
- let date=new Date(year,month-1,day,hour,minute,0,0);
+ const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const plain=x=>x.replace(/^#+\s*/,"").replace(/\*\*/g,"").replace(/^\*|\*$/g,"").trim();
+ const getLabel=(names)=>{
+  for(let i=0;i<lines.length;i++){
+   const line=plain(lines[i]),p=line.indexOf(":");
+   if(p>=0&&names.includes(line.slice(0,p).trim().toLocaleLowerCase("de"))){
+    const value=line.slice(p+1).trim();if(value)return plain(value);
+    for(let j=i+1;j<lines.length;j++)if(plain(lines[j]))return plain(lines[j]);
+   }
+  }
+  return "";
+ };
+ let title=getLabel(["titel","veranstaltungstitel"]);
+ if(!title){const strong=raw.match(/\*\*([\s\S]*?)\*\*/);if(strong)title=plain(strong[1].replace(/\s*\n\s*/g," "));}
+ const headingIndex=lines.findIndex(x=>/^#\s+/.test(x));
+ let location=getLabel(["ort","veranstaltungsort"]);if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
+ let organizer=getLabel(["veranstalter","veranstalter / verein","organisator"]);
+ if(!organizer&&headingIndex>0)organizer=lines.slice(0,headingIndex).map(plain).filter(Boolean).join(" ");
+ const dateLine=lines.find(x=>/\d{1,2}\.\s*\d{1,2}\./.test(x)&&/\d{1,2}[:.]\d{2}\s*Uhr/i.test(x));
+ const dm=dateLine&&dateLine.match(/(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{4}))?.*?(\d{1,2})[:.](\d{2})\s*Uhr/i);
+ if(!title||!dm){message.textContent="Titel oder Datum/Uhrzeit wurden nicht erkannt. Bitte den vollständigen Text einschließlich Datum und Uhrzeit einfügen.";return;}
+ const day=+dm[1],month=+dm[2],hour=+dm[4],minute=+dm[5];let year=dm[3]?+dm[3]:new Date().getFullYear();
+ let date=new Date(year,month-1,day,hour,minute);
  if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das Datum oder die Uhrzeit ist ungültig.";return;}
- if(!dateMatch[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute,0,0);
+ if(!dm[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute);
  const pad=n=>String(n).padStart(2,"0");
- $("editTitle").value=title.slice(0,140);
- if(organizer)$("editOrganizer").value=organizer.slice(0,120);
- if(location)$("editLocation").value=location.slice(0,180);
- $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(date.getHours())+":"+pad(date.getMinutes());
- $("editEnd").value="";
- $("editRepeat").value="none";$("editRepeatCount").value="3";
- const description=title+" am "+date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".";
- $("editDescription").value=description;
- const category=categories.find(item=>/kirche|gottesdienst|relig|kultur/i.test([item.name,item.slug||"",item.description||""].join(" ")));
- if(category)$("editCategory").value=category.id;
- message.textContent="Erkannte Angaben wurden eingesetzt. Bitte insbesondere Kategorie und Beschreibung prüfen.";
+ $("editTitle").value=title.slice(0,140);if(organizer)$("editOrganizer").value=organizer.slice(0,120);if(location)$("editLocation").value=location.slice(0,180);
+ $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(hour)+":"+pad(minute);
+ $("editEnd").value="";$("editRepeat").value="none";$("editRepeatCount").value="3";
+ const description=getLabel(["beschreibung"]);
+ $("editDescription").value=(description||title+" am "+date.toLocaleDateString("de-DE")+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".").slice(0,5000);
+ const category=categories.find(x=>/kirche|gottesdienst|relig|kultur/i.test([x.name,x.slug||"",x.description||""].join(" ")));if(category)$("editCategory").value=category.id;
+ message.textContent="Übernahme erfolgreich. Bitte die eingetragenen Angaben kurz prüfen.";
 }
 $("eventTextImportButton").addEventListener("click",importEventText);
 function openEventEditor(e){
