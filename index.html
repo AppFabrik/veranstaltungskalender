@@ -1919,24 +1919,37 @@ async function saveCalendarSettings(ev){
           </div>
 
 
-          <!-- Bild-URL Eingabefeld im Admin-Bereich -->
+          <!-- Bildangaben: bisherige URL-Eingabe bleibt erhalten; Upload ist eine Ergänzung -->
           <div class="form-group full">
 
             <label for="eventImageUrl">
-              Bild-URL (z. B. von Jimdo) *
+              Bild-URL (optional, z. B. von Jimdo)
             </label>
 
             <input
               id="eventImageUrl"
               type="url"
-              required
               placeholder="https://..."
             >
 
             <div class="public-upload-info">
-              Vollständige Bild-URL von deiner Jimdo-Unterseite eingeben
+              Wie bisher kann hier eine vollständige Bild-URL eingetragen werden.
             </div>
 
+          </div>
+
+          <div class="form-group full">
+            <label for="eventImageFile">Oder ein Bild direkt hochladen (optional)</label>
+            <input
+              id="eventImageFile"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+            >
+            <div class="public-upload-info">
+              JPG, PNG oder WEBP, maximal 10 MB. Ein hier hochgeladenes Bild wird automatisch
+              von sichtbaren Text-Overlays und Beschriftungen befreit. Die bisherige Bild-URL-Eingabe
+              bleibt weiterhin nutzbar. Bei einem neuen Upload wird das hochgeladene Bild verwendet.
+            </div>
           </div>
 
 
@@ -3676,7 +3689,73 @@ function openAdminEdit(id){
    ADMIN: SPEICHERN
 --------------------------------- */
 
-async function saveEvent(eventSubmit){eventSubmit.preventDefault();if(!isAdmin()){showToast("Keine Berechtigung.");return;}const id=document.getElementById("eventId").value,old=events.find(e=>e.id===id);const e={id:id||null,organizer:document.getElementById("eventOrganizer").value.trim(),creatorName:document.getElementById("eventCreatorName").value.trim(),email:document.getElementById("eventEmail").value.trim(),title:document.getElementById("eventTitle").value.trim(),date:document.getElementById("eventDate").value,endDate:document.getElementById("eventEndDate").value,start:document.getElementById("eventStart").value,end:document.getElementById("eventEnd").value,category:document.getElementById("eventCategory").value,location:document.getElementById("eventLocation").value.trim(),description:document.getElementById("eventDescription").value.trim(),image:document.getElementById("eventImageUrl").value.trim(),website:document.getElementById("eventWebsite").value.trim(),cancelled:old?.cancelled||false,cancelReason:old?.cancelReason||"",status:old?.status||"published"};try{await persistEvent(e);closeModal("adminModal");renderAll();showToast("Veranstaltung gespeichert.");}catch(err){console.error(err);showToast("Speichern fehlgeschlagen: "+(err.message||"Datenbankfehler"));}}
+async function saveEvent(eventSubmit){
+  eventSubmit.preventDefault();
+  if(!isAdmin()){showToast("Keine Berechtigung.");return;}
+
+  const submitButton=document.querySelector("#eventForm button[type='submit']");
+  const selectedFile=document.getElementById("eventImageFile").files[0];
+  const id=document.getElementById("eventId").value;
+  const old=events.find(e=>e.id===id);
+  let image=document.getElementById("eventImageUrl").value.trim();
+
+  if(!selectedFile && !image){
+    showToast("Bitte eine Bild-URL eintragen oder ein Bild hochladen.");
+    return;
+  }
+  if(selectedFile && !["image/jpeg","image/png","image/webp"].includes(selectedFile.type)){
+    showToast("Bitte JPG-, PNG- oder WEBP-Bild verwenden.");
+    return;
+  }
+  if(selectedFile && selectedFile.size>10*1024*1024){
+    showToast("Das Bild darf höchstens 10 MB groß sein.");
+    return;
+  }
+
+  try{
+    if(selectedFile){
+      if(submitButton){submitButton.disabled=true;submitButton.textContent="🖼️ Bild wird bearbeitet …";}
+      showToast("Das Bild wird automatisch von Schrift befreit. Bitte einen Moment warten.");
+      const formData=new FormData();
+      formData.append("image",selectedFile,selectedFile.name);
+      const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
+      if(error)throw new Error(error.message||"Die Bildbearbeitung ist fehlgeschlagen.");
+      if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
+      image=data.image_path;
+      document.getElementById("eventImageUrl").value=image;
+    }
+
+    if(submitButton){submitButton.textContent="💾 Veranstaltung wird gespeichert …";}
+    const e={
+      id:id||null,
+      organizer:document.getElementById("eventOrganizer").value.trim(),
+      creatorName:document.getElementById("eventCreatorName").value.trim(),
+      email:document.getElementById("eventEmail").value.trim(),
+      title:document.getElementById("eventTitle").value.trim(),
+      date:document.getElementById("eventDate").value,
+      endDate:document.getElementById("eventEndDate").value,
+      start:document.getElementById("eventStart").value,
+      end:document.getElementById("eventEnd").value,
+      category:document.getElementById("eventCategory").value,
+      location:document.getElementById("eventLocation").value.trim(),
+      description:document.getElementById("eventDescription").value.trim(),
+      image,
+      website:document.getElementById("eventWebsite").value.trim(),
+      cancelled:old?.cancelled||false,
+      cancelReason:old?.cancelReason||"",
+      status:old?.status||"published"
+    };
+    await persistEvent(e);
+    closeModal("adminModal");
+    renderAll();
+    showToast("Veranstaltung gespeichert.");
+  }catch(err){
+    console.error(err);
+    showToast("Speichern fehlgeschlagen: "+(err.message||"Datenbankfehler"));
+  }finally{
+    if(submitButton){submitButton.disabled=false;submitButton.textContent="💾 Veranstaltung speichern";}
+  }
+}
 
 /* ---------------------------------
    ABSAGE FELD ÖFFNEN
