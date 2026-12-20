@@ -339,6 +339,27 @@ async function getCalendarPushRegistration(){
  return registration;
 }
 function isCalendarEmbedded(){return window.self!==window.top;}
+function getPushEnvironmentReport(){
+ const standalone=window.matchMedia?.("(display-mode: standalone)").matches||window.navigator.standalone===true;
+ return "Diagnose: Freigabe="+("Notification" in window?Notification.permission:"nicht unterstützt")+
+  " · sicherer Kontext="+(window.isSecureContext?"ja":"nein")+
+  " · App-Modus="+(standalone?"installiert":"Browserfenster")+
+  " · eingebettet="+(isCalendarEmbedded()?"ja":"nein")+
+  " · Service Worker="+("serviceWorker" in navigator?"ja":"nein")+
+  " · PushManager="+("PushManager" in window?"ja":"nein");
+}
+async function requestCalendarNotificationPermission(status){
+ if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen. "+getPushEnvironmentReport());
+ if(Notification.permission==="granted")return "granted";
+ status.textContent="Android-Freigabe wird geöffnet … "+getPushEnvironmentReport();
+ let timer;
+ try{
+  return await Promise.race([
+   Notification.requestPermission(),
+   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Android hat die Browserfreigabe nach 10 Sekunden nicht beantwortet. Bitte sende uns diese Diagnose: "+getPushEnvironmentReport())),10000);})
+  ]);
+ }finally{clearTimeout(timer);}
+}
 function openCalendarOutsideHomepage(status){
  const url=new URL(location.href);url.hash="";
  window.open(url.href,"_blank");
@@ -388,7 +409,7 @@ $("togglePublicPush").addEventListener("click",async()=>{
    status.textContent="Du erhältst auf diesem Gerät keine Kalender-Pushnachrichten mehr.";
   }else{
    if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
-   const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+   const permission=await requestCalendarNotificationPermission(status);
    if(permission!=="granted")throw new Error(permission==="denied"?"Benachrichtigungen sind für diese Website blockiert. Bitte erlaube sie in den Samsung-Internet-Einstellungen.":"Die Browserfreigabe wurde nicht erteilt.");
    const sub=await ensureCalendarPushSubscription(message=>{status.textContent=message;});
    const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-subscribe",subscription:sub.toJSON()}});
@@ -478,7 +499,7 @@ async function renderAdmin(){
      pushStatus.textContent="Push ist für dieses Gerät ausgeschaltet.";
     }else{
      if(!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
-     const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+     const permission=await requestCalendarNotificationPermission(pushStatus);
      if(permission!=="granted")throw new Error(permission==="denied"?"Benachrichtigungen sind für diese Website blockiert. Bitte erlaube sie in den Browser-Einstellungen.":"Die Browserfreigabe wurde nicht erteilt.");
      deviceSubscription=await ensureCalendarPushSubscription();
      const {error}=await db.functions.invoke("calendar-push",{body:{action:"admin-subscribe",subscription:deviceSubscription.toJSON()}});
