@@ -434,6 +434,7 @@ function importEventText(){
 $("eventTextImportButton").addEventListener("click",importEventText);
 function openEventEditor(e){
  const isNew=!e;
+ $("eventTextImport").value="";$("eventTextImportMessage").textContent="";
  $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImageNormal").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Für diese Veranstaltung ist bereits ein Bild gespeichert. Ein neuer normaler Upload ersetzt es.":"Noch kein Bild hinterlegt.";
  $("editEventModal").querySelector("h2").textContent=isNew?"Veranstaltung anlegen":"Veranstaltung bearbeiten";$("editEventSave").textContent=isNew?"Veranstaltung veröffentlichen":"Änderungen speichern";
  $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
