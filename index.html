@@ -44,7 +44,7 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 <span class="brand-mark"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 25 32 10l25 15M11 25h42M15 25v22m34-22v22M19 26v20m26-20v20M12 47h40M17 47l-4 7m34-7 4 7M22 47v-9h20v9M24 38l8-6 8 6M28 54h8M32 10V5m0 0 8-2v5l-8 2M8 52q-4 2-5 6m50-6q4 2 5 6"/></svg></span>
 <span><span class="brand-name">Heimburg veranstaltet</span><span class="brand-sub">Veranstaltungskalender</span></span></a>
 <nav class="nav-links"><a href="#termine">Termine</a><a href="#mitmachen">Mitmachen</a></nav>
-<div class="nav-actions"><button class="btn btn-quiet btn-small" id="installApp" type="button" hidden>App installieren</button><button class="btn btn-quiet btn-small" id="adminOpen" aria-label="Adminbereich öffnen">Admin</button></div>
+<div class="nav-actions"><button class="btn btn-quiet btn-small" id="installApp" type="button">App installieren</button><button class="btn btn-quiet btn-small" id="adminOpen" aria-label="Adminbereich öffnen">Admin</button></div>
 </div></header>
 <main>
 <section class="hero"><div class="shell hero-grid">
@@ -489,7 +489,7 @@ let installPromptEvent=null;
 const installButton=$("installApp");
 // Der Installationsknopf bleibt auch in Jimdo-Einbettungen sichtbar.
 const isStandalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
-installButton.hidden=isStandalone;
+installButton.hidden=false;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPromptEvent=event;installButton.hidden=false;});
 window.addEventListener("appinstalled",()=>{installPromptEvent=null;installButton.hidden=true;toast("Heimburg-Kalender wurde installiert.");});
 installButton.addEventListener("click",async()=>{
@@ -501,6 +501,6 @@ installButton.addEventListener("click",async()=>{
  }
  toast("Bitte im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
 });
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("Service Worker:",err)))}
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=9").catch(err=>console.warn("Service Worker:",err)))}
 </script>
 </body></html>
