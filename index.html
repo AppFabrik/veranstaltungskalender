@@ -384,7 +384,8 @@ function importEventText(){
  const raw=$("eventTextImport").value.trim(),message=$("eventTextImportMessage");
  if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- const plain=x=>x.replace(/^#+\s*/,"").replace(/\*\*/g,"").replace(/^\*|\*$/g,"").trim();
+ const plain=x=>x.replace(/^#+\s*/,"").replace(/\*\*/g,"").replace(/^\*|\*$/g,"").replace(/\s+/g," ").trim();
+ const normalized=lines.map(plain);
  const getLabel=(names)=>{
   for(let i=0;i<lines.length;i++){
    const line=plain(lines[i]),p=line.indexOf(":");
@@ -395,19 +396,42 @@ function importEventText(){
   }
   return "";
  };
+ const dateIndex=lines.findIndex(x=>/\b\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{2,4})?/.test(plain(x))&&/\b\d{1,2}[:.]\d{2}(?:\s*Uhr)?\b/i.test(plain(x)));
+ const dateLine=dateIndex>=0?plain(lines[dateIndex]):"";
+ const dm=dateLine.match(/\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?.*?\b(\d{1,2})[:.](\d{2})(?:\s*Uhr)?\b/i);
  let title=getLabel(["titel","veranstaltungstitel"]);
- if(!title){const strong=raw.match(/\*\*([\s\S]*?)\*\*/);if(strong)title=plain(strong[1].replace(/\s*\n\s*/g," "));}
+ if(!title){const strong=raw.match(/\*\*([\s\S]*?)\*\*/);if(strong)title=plain(strong[1]);}
  const headingIndex=lines.findIndex(x=>/^#\s+/.test(x));
- let location=getLabel(["ort","veranstaltungsort"]);if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
+ let location=getLabel(["ort","veranstaltungsort"]);
+ if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
+ if(!location){
+  const venueIndex=normalized.findIndex((x,i)=>i<(dateIndex<0?normalized.length:dateIndex)&&/\b(kirche|gemeindehaus|dorfplatz|festplatz|sportplatz|halle|saal|feuerwehr|museum|schule|am markt|marktplatz)\b/i.test(x));
+  if(venueIndex>=0)location=normalized[venueIndex];
+ }
  let organizer=getLabel(["veranstalter","veranstalter / verein","organisator"]);
  if(!organizer&&headingIndex>0)organizer=lines.slice(0,headingIndex).map(plain).filter(Boolean).join(" ");
- const dateLine=lines.find(x=>/\d{1,2}\.\s*\d{1,2}\./.test(x)&&/\d{1,2}[:.]\d{2}\s*Uhr/i.test(x));
- const dm=dateLine&&dateLine.match(/(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{4}))?.*?(\d{1,2})[:.](\d{2})\s*Uhr/i);
+ if(!organizer&&dateIndex>=0){
+  const stop=normalized.findIndex((x,i)=>i<dateIndex&&x===location);
+  if(stop>0)organizer=normalized.slice(0,stop).filter(x=>!/^\*\*/.test(x)).join(" ");
+ }
+ if(!title&&dateIndex>=0){
+  let titleLines=[];
+  if(location){
+   const locationIndex=normalized.findIndex((x,i)=>i<dateIndex&&x===location);
+   if(locationIndex>=0)titleLines=normalized.slice(locationIndex+1,dateIndex);
+  }
+  if(!titleLines.length){
+   const before=normalized.slice(0,dateIndex).filter(x=>x&&!/^#/.test(x));
+   titleLines=before.slice(-2);
+  }
+  title=titleLines.map(plain).filter(Boolean).join(" ");
+ }
  if(!title||!dm){message.textContent="Titel oder Datum/Uhrzeit wurden nicht erkannt. Bitte den vollständigen Text einschließlich Datum und Uhrzeit einfügen.";return;}
- const day=+dm[1],month=+dm[2],hour=+dm[4],minute=+dm[5];let year=dm[3]?+dm[3]:new Date().getFullYear();
+ const day=+dm[1],month=+dm[2],yearText=dm[3],hour=+dm[4],minute=+dm[5];
+ let year=yearText?(+yearText<100?2000+ +yearText:+yearText):new Date().getFullYear();
  let date=new Date(year,month-1,day,hour,minute);
  if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das Datum oder die Uhrzeit ist ungültig.";return;}
- if(!dm[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute);
+ if(!yearText&&date<new Date())date=new Date(year+1,month-1,day,hour,minute);
  const pad=n=>String(n).padStart(2,"0");
  $("editTitle").value=title.slice(0,140);if(organizer)$("editOrganizer").value=organizer.slice(0,120);if(location)$("editLocation").value=location.slice(0,180);
  $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(hour)+":"+pad(minute);
