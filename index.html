@@ -114,7 +114,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="form-field"><label for="editLocation">Veranstaltungsort</label><input class="form-control" id="editLocation" required maxlength="180"></div>
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
-<div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><div class="form-field"><label for="editRepeatCount">Zusätzliche Termine (1–24)</label><input class="form-control" id="editRepeatCount" type="number" min="1" max="24" value="3"><div class="form-help">Anzahl der weiteren Termine zusätzlich zum ersten Termin.</div></div>
+<div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><input type="hidden" id="editRepeatCount" value="3">
 <div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImageNormal">Veranstaltungsbild (normaler Upload)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung. JPG, PNG oder WebP, maximal 10 MB.</div></div><div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
@@ -384,52 +384,43 @@ function importEventText(){
  const raw=$("eventTextImport").value.trim();
  const message=$("eventTextImportMessage");
  if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
- const lines=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
- const clean=line=>line.replace(/^#+\s*/,"").replace(/^\*+|\*+$/g,"").trim();
- const titleMatch=raw.match(/\*\*([\s\S]*?)\*\*/);
- let title=titleMatch?titleMatch[1].replace(/\s*\n\s*/g," ").trim():"";
+ const lines=raw.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+ const plain=line=>line.replace(/^#+\\s*/,"").replace(/\\*\\*/g,"").replace(/^\\*|\\*$/g,"").trim();
+ const labelValue=(names)=>{
+  const pattern=new RegExp("^\\\\*{0,2}\\\\s*(?:"+names+")\\\\s*:?\\\\s*\\\\*{0,2}\\\\s*(.*)$","i");
+  for(let i=0;i<lines.length;i++){const m=lines[i].match(pattern);if(m&&m[1].trim())return plain(m[1]);if(m){for(let j=i+1;j<lines.length;j++)if(plain(lines[j]))return plain(lines[j]);}}
+  return "";
+ };
+ let title=labelValue("Titel|Veranstaltungstitel");
  if(!title){
-  const candidate=lines.find(line=>!/^#/.test(line)&&!/(\d{1,2}\.\d{1,2}.*\d{1,2}:\d{2})/.test(line));
-  title=candidate?clean(candidate):"";
+  const strong=raw.match(/\\*\\*([^*]+(?:\\n[^*]+)*)\\*\\*/);
+  if(strong)title=plain(strong[1].replace(/\\s*\\n\\s*/g," "));
  }
- const headingIndex=lines.findIndex(line=>/^#\s+/.test(line));
- let location=headingIndex>=0?clean(lines[headingIndex]):"";
- if(!location){
-  const locationLine=lines.find(line=>/^(ort|veranstaltungsort)\s*:/i.test(line));
-  if(locationLine)location=locationLine.replace(/^[^:]+:/,"").trim();
- }
- let organizer="";
- if(headingIndex>0){
-  organizer=lines.slice(0,headingIndex).filter(line=>!/^\*+/.test(line)).map(clean).join(" ").trim();
- }else{
-  const organizerLine=lines.find(line=>/^(veranstalter|organisator)\s*:/i.test(line));
-  if(organizerLine)organizer=organizerLine.replace(/^[^:]+:/,"").trim();
- }
- if(!organizer){
-  const organizerLabel=raw.match(/(?:Veranstalter|Organisator)\s*:\s*([^\n]+)/i);
-  if(organizerLabel)organizer=organizerLabel[1].trim();
- }
- const dateMatch=raw.match(/(?:\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?)[^\n]*?\b(\d{1,2})[:.](\d{2})\s*Uhr/i);
- if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht eindeutig erkannt. Bitte die Felder ergänzen.";return;}
- const day=Number(dateMatch[1]),month=Number(dateMatch[2]);
+ const headingIndex=lines.findIndex(line=>/^#\\s+/.test(line));
+ let location=labelValue("Ort|Veranstaltungsort");
+ if(!location&&headingIndex>=0)location=plain(lines[headingIndex]);
+ let organizer=labelValue("Veranstalter|Veranstalter\\s*\\/\\s*Verein|Organisator");
+ if(!organizer&&headingIndex>0)organizer=lines.slice(0,headingIndex).map(plain).filter(Boolean).join(" ");
+ const dateLine=lines.find(line=>/\\d{1,2}\\.\\s*\\d{1,2}\\./.test(line)&&/\\d{1,2}[:. ]\\d{2}\\s*Uhr/i.test(line));
+ const dateMatch=dateLine&&dateLine.match(/(\\d{1,2})\\.\\s*(\\d{1,2})\\.(?:\\s*(\\d{4}))?.*?(\\d{1,2})[:.](\\d{2})\\s*Uhr/i);
+ if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht erkannt. Bitte den vollständigen Text einschließlich Datums- und Uhrzeitangabe einfügen.";return;}
+ const day=Number(dateMatch[1]),month=Number(dateMatch[2]),hour=Number(dateMatch[4]),minute=Number(dateMatch[5]);
  let year=dateMatch[3]?Number(dateMatch[3]):new Date().getFullYear();
- if(year<100)year+=2000;
- const hour=Number(dateMatch[4]),minute=Number(dateMatch[5]);
  let date=new Date(year,month-1,day,hour,minute,0,0);
- if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das Datum oder die Uhrzeit ist ungültig.";return;}
+ if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||hour>23||minute>59){message.textContent="Das erkannte Datum oder die Uhrzeit ist ungültig.";return;}
  if(!dateMatch[3]&&date<new Date())date=new Date(year+1,month-1,day,hour,minute,0,0);
  const pad=n=>String(n).padStart(2,"0");
  $("editTitle").value=title.slice(0,140);
  if(organizer)$("editOrganizer").value=organizer.slice(0,120);
  if(location)$("editLocation").value=location.slice(0,180);
- $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(date.getHours())+":"+pad(date.getMinutes());
+ $("editStart").value=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(hour)+":"+pad(minute);
  $("editEnd").value="";
  $("editRepeat").value="none";$("editRepeatCount").value="3";
- const description=title+" am "+date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".";
- $("editDescription").value=description;
+ const description=labelValue("Beschreibung");
+ $("editDescription").value=(description||title+" am "+date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})+" um "+pad(hour)+":"+pad(minute)+" Uhr"+(location?" in "+location:"")+".").slice(0,5000);
  const category=categories.find(item=>/kirche|gottesdienst|relig|kultur/i.test([item.name,item.slug||"",item.description||""].join(" ")));
  if(category)$("editCategory").value=category.id;
- message.textContent="Erkannte Angaben wurden eingesetzt. Bitte insbesondere Kategorie und Beschreibung prüfen.";
+ message.textContent="Übernahme erfolgreich: Titel, Veranstalter, Ort und Beginn wurden eingetragen. Bitte Angaben prüfen.";
 }
 $("eventTextImportButton").addEventListener("click",importEventText);
 function openEventEditor(e){
