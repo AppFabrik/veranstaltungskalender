@@ -384,32 +384,32 @@ function importEventText(){
  const raw=$("eventTextImport").value.trim();
  const message=$("eventTextImportMessage");
  if(!raw){message.textContent="Bitte zuerst einen Veranstaltungstext einfügen.";return;}
- const lines=raw.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
- const clean=line=>line.replace(/^#+\\s*/,"").replace(/^\\*+|\\*+$/g,"").trim();
- const titleMatch=raw.match(/\\*\\*([\\s\\S]*?)\\*\\*/);
- let title=titleMatch?titleMatch[1].replace(/\\s*\\n\\s*/g," ").trim():"";
+ const lines=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ const clean=line=>line.replace(/^#+\s*/,"").replace(/^\*+|\*+$/g,"").trim();
+ const titleMatch=raw.match(/\*\*([\s\S]*?)\*\*/);
+ let title=titleMatch?titleMatch[1].replace(/\s*\n\s*/g," ").trim():"";
  if(!title){
-  const candidate=lines.find(line=>!/^#/.test(line)&&!/(\\d{1,2}\\.\\d{1,2}.*\\d{1,2}:\\d{2})/.test(line));
+  const candidate=lines.find(line=>!/^#/.test(line)&&!/(\d{1,2}\.\d{1,2}.*\d{1,2}:\d{2})/.test(line));
   title=candidate?clean(candidate):"";
  }
- const headingIndex=lines.findIndex(line=>/^#\\s+/.test(line));
+ const headingIndex=lines.findIndex(line=>/^#\s+/.test(line));
  let location=headingIndex>=0?clean(lines[headingIndex]):"";
  if(!location){
-  const locationLine=lines.find(line=>/^(ort|veranstaltungsort)\\s*:/i.test(line));
+  const locationLine=lines.find(line=>/^(ort|veranstaltungsort)\s*:/i.test(line));
   if(locationLine)location=locationLine.replace(/^[^:]+:/,"").trim();
  }
  let organizer="";
  if(headingIndex>0){
-  organizer=lines.slice(0,headingIndex).filter(line=>!/^\\*+/.test(line)).map(clean).join(" ").trim();
+  organizer=lines.slice(0,headingIndex).filter(line=>!/^\*+/.test(line)).map(clean).join(" ").trim();
  }else{
-  const organizerLine=lines.find(line=>/^(veranstalter|organisator)\\s*:/i.test(line));
+  const organizerLine=lines.find(line=>/^(veranstalter|organisator)\s*:/i.test(line));
   if(organizerLine)organizer=organizerLine.replace(/^[^:]+:/,"").trim();
  }
  if(!organizer){
-  const organizerLabel=raw.match(/(?:Veranstalter|Organisator)\\s*:\\s*([^\\n]+)/i);
+  const organizerLabel=raw.match(/(?:Veranstalter|Organisator)\s*:\s*([^\n]+)/i);
   if(organizerLabel)organizer=organizerLabel[1].trim();
  }
- const dateMatch=raw.match(/(?:\\b(\\d{1,2})\\.\\s*(\\d{1,2})\\.(?:\\s*(\\d{2,4}))?)[^\\n]*?\\b(\\d{1,2})[:.](\\d{2})\\s*Uhr/i);
+ const dateMatch=raw.match(/(?:\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?)[^\n]*?\b(\d{1,2})[:.](\d{2})\s*Uhr/i);
  if(!title||!dateMatch){message.textContent="Titel oder Datum/Uhrzeit wurden nicht eindeutig erkannt. Bitte die Felder ergänzen.";return;}
  const day=Number(dateMatch[1]),month=Number(dateMatch[2]);
  let year=dateMatch[3]?Number(dateMatch[3]):new Date().getFullYear();
