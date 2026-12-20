@@ -426,7 +426,7 @@ async function adminAction(action,id){
  }else if(action==="publish"){
   const eventEnd=new Date(e.end_at||e.start_at),today=new Date();eventEnd.setHours(0,0,0,0);today.setHours(0,0,0,0);
   if(eventEnd<today){const {error}=await db.from("events").update({status:"archived"}).eq("id",id);if(error){toast(error.message);return}await loadEvents();renderAdmin();toast("Der Termin liegt bereits in der Vergangenheit und wurde direkt archiviert.");return;}
-  const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);
+  const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);
  }else if(action==="reject"){
   if(!confirm("Diesen Vorschlag wirklich ablehnen?"))return;const {error}=await db.from("events").update({status:"rejected"}).eq("id",id);if(error){toast(error.message);return}
  }else if(action==="archive"){
