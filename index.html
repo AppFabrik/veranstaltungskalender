@@ -396,9 +396,9 @@ function importEventText(){
   }
   return "";
  };
- const dateIndex=lines.findIndex(x=>/\b\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{2,4})?/.test(plain(x))&&/\b\d{1,2}[:.]\d{2}(?:\s*Uhr)?\b/i.test(plain(x)));
- const dateLine=dateIndex>=0?plain(lines[dateIndex]):"";
- const dm=dateLine.match(/\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?.*?\b(\d{1,2})[:.](\d{2})(?:\s*Uhr)?\b/i);
+ const flat=plain(raw.replace(/[\\r\\n]+/g," "));
+ const dateIndex=lines.findIndex(x=>/\b\d{1,2}\.\s*\d{1,2}\./.test(plain(x)));
+ const dm=flat.match(/\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{2,4}))?.*?\b(\d{1,2})[:.](\d{2})(?:\s*Uhr)?\b/i);
  let title=getLabel(["titel","veranstaltungstitel"]);
  if(!title){const strong=raw.match(/\*\*([\s\S]*?)\*\*/);if(strong)title=plain(strong[1]);}
  const headingIndex=lines.findIndex(x=>/^#\s+/.test(x));
