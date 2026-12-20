@@ -538,7 +538,7 @@ async function saveSettings(e){
 function applyIdentity(){const i=settings.site_identity;if(!i)return;document.title="Heimburg veranstaltet";const sub=document.querySelector(".brand-sub");if(sub&&i.subtitle)sub.textContent=i.subtitle;const desc=document.querySelector(".hero-copy");if(desc&&i.description)desc.textContent=i.description;if(/^#[0-9a-f]{6}$/i.test(i.primaryColor||"")){document.documentElement.style.setProperty("--forest",i.primaryColor);document.documentElement.style.setProperty("--forest-2",i.primaryColor)}if(/^#[0-9a-f]{6}$/i.test(i.accentColor||""))document.documentElement.style.setProperty("--orange",i.accentColor);const hero=document.querySelector(".hero-art");if(hero){const heroUrl=i.heroImage?( /^https?:\/\//i.test(i.heroImage)?i.heroImage:db.storage.from("event-images").getPublicUrl(i.heroImage).data.publicUrl):"";hero.style.backgroundImage=heroUrl?`linear-gradient(rgba(245,242,233,.12),rgba(245,242,233,.12)),url("${String(heroUrl).replace(/"/g,"%22")}")`:"";hero.style.backgroundSize="contain";hero.style.backgroundPosition="center";hero.style.borderRadius="24px";hero.classList.toggle("has-hero-image",!!heroUrl);}}
 async function loadSettings(){const {data,error}=await db.from("calendar_settings").select("key,value").eq("is_public",true);if(error)return;for(const row of data||[])settings[row.key]=row.value;applyIdentity()}
 async function init(){
- try{$("heroDay").textContent=String(new Date().getFullYear());await loadCategories();await restoreSession();await loadSettings();await loadEvents();const sharedEventId=new URLSearchParams(location.search).get("event");if(sharedEventId&&events.some(item=>item.id===sharedEventId))showDetail(sharedEventId);}
+ try{$("heroDay").textContent=String(new Date().getFullYear());await loadCategories();await restoreSession();await loadSettings();await loadEvents();await refreshPublicPushButton();const sharedEventId=new URLSearchParams(location.search).get("event");if(sharedEventId&&events.some(item=>item.id===sharedEventId))showDetail(sharedEventId);}
  catch(err){console.error(err);$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
 }
 init();
@@ -579,6 +579,6 @@ installButton.addEventListener("click",async()=>{
  }
  toast("Bitte im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
 });
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=9").catch(err=>console.warn("Service Worker:",err)))}
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=10").catch(err=>console.warn("Service Worker:",err)))}
 </script>
 </body></html>
