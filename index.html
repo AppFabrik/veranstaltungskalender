@@ -434,7 +434,7 @@ async function adminAction(action,id){
  }else if(action==="restore"){
   const cutoff=new Date();cutoff.setHours(0,0,0,0);const eventDay=new Date(e.end_at||e.start_at);eventDay.setHours(0,0,0,0);
   if(eventDay<cutoff){toast("Vergangene Termine können nicht direkt wieder veröffentlicht werden. Bitte zuerst das Veranstaltungsdatum bearbeiten.");return;}
-  if(!confirm("Diese Veranstaltung wieder veröffentlichen?"))return;const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}
+  if(!confirm("Diese Veranstaltung wieder veröffentlichen?"))return;const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);
  }else if(action==="delete"){
   if(!confirm("„"+e.title+"“ wirklich endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden."))return;
   const {error}=await db.from("events").delete().eq("id",id);if(error){toast(error.message);return}
