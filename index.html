@@ -115,7 +115,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
 <div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><div class="form-field"><label for="editRepeatCount">Zusätzliche Termine (1–24)</label><input class="form-control" id="editRepeatCount" type="number" min="1" max="24" value="3"><div class="form-help">Anzahl der weiteren Termine zusätzlich zum ersten Termin.</div></div>
-<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImageNormal">Veranstaltungsbild (normaler Upload)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung. JPG, PNG oder WebP, maximal 10 MB.</div></div><div class="form-field full" style="border:1px solid var(--line);border-radius:14px;padding:16px"><h3 style="margin:0 0 6px;font-size:16px">Kostenlose Plakat-Texterkennung</h3><div class="form-help" style="margin:0 0 10px">Die Texterkennung läuft direkt in deinem Browser. Es entstehen keine KI- oder API-Kosten und das Plakat wird nicht an einen kostenpflichtigen KI-Dienst gesendet. Erkannte Angaben werden als Vorschlag in die Formularfelder übernommen. Das Bild bleibt unverändert.</div><label for="editImageAI">Plakat zum Auslesen auswählen (JPG, PNG oder WebP; max. 10 MB)</label><input class="form-control" id="editImageAI" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-actions" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn btn-primary" id="editImageGenerate">Plakat kostenlos auslesen</button><span class="form-help" id="editImageAIHelp">Noch keine Texterkennung durchgeführt.</span></div><div id="editAiPreview" style="display:none;margin-top:14px"><h4 style="margin:0 0 8px">Vorschau des Originalplakats</h4><img id="editAiPreviewImage" alt="Vorschau des ausgewählten Originalplakats" style="display:block;width:100%;max-height:360px;object-fit:contain;background:var(--surface);border:1px solid var(--line);border-radius:10px"><div class="form-help" style="margin-top:8px">Bitte kontrolliere die erkannten Angaben. Die Texterkennung kann Fehler machen. Das Bild wird unverändert gespeichert.</div><details style="margin-top:10px"><summary>Erkannten Plakattext anzeigen</summary><pre id="editOcrText" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--surface);padding:10px;border-radius:8px"></pre></details></div></div><div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
+<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImageNormal">Veranstaltungsbild (normaler Upload)</label><input class="form-control" id="editImageNormal" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Das Bild wird unverändert übernommen – ohne KI-Bearbeitung. JPG, PNG oder WebP, maximal 10 MB.</div></div>div class="form-field full"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -124,7 +124,6 @@ const SUPABASE_URL="https://zgxczxdyuzfywkyyfeyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let categories=[],events=[],currentAdmin=null,activeAdminTab="overview",settings={},calendarView="list",calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),submitterPushSubscription=null;
-let preparedAiFile=null,preparedAiImagePath=null;
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function safeHttpUrl(value){try{const u=new URL(String(value||""));return u.protocol==="https:"||u.protocol==="http:"?u.href:null;}catch(_){return null;}}
@@ -382,69 +381,12 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function openEventEditor(e){
- const isNew=!e;preparedAiFile=null;preparedAiImagePath=null;$("editAiPreview").style.display="none";$("editAiPreviewImage").removeAttribute("src");$("editOcrText").textContent="";
- $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImageNormal").value="";$("editImageAI").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Für diese Veranstaltung ist bereits ein Bild gespeichert. Ein neuer normaler Upload ersetzt es.": "Noch kein Bild hinterlegt.";$("editImageAIHelp").textContent="Optional: Plakat direkt im Browser kostenlos auslesen.";
+ const isNew=!e;
+ $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImageNormal").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Für diese Veranstaltung ist bereits ein Bild gespeichert. Ein neuer normaler Upload ersetzt es.":"Noch kein Bild hinterlegt.";
  $("editEventModal").querySelector("h2").textContent=isNew?"Veranstaltung anlegen":"Veranstaltung bearbeiten";$("editEventSave").textContent=isNew?"Veranstaltung veröffentlichen":"Änderungen speichern";
  $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
  openModal("editEventModal");
 }
-$("editImageAI").addEventListener("change",()=>{preparedAiFile=null;preparedAiImagePath=null;$("editAiPreview").style.display="none";$("editImageAIHelp").textContent="Bitte auf „Plakat kostenlos auslesen“ klicken.";});
-async function loadTesseract(){
- if(window.Tesseract)return window.Tesseract;
- await new Promise((resolve,reject)=>{
-  const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";script.onload=resolve;script.onerror=()=>reject(new Error("Die kostenlose Texterkennung konnte nicht geladen werden. Bitte Internetverbindung prüfen."));document.head.appendChild(script);
- });
- if(!window.Tesseract)throw new Error("Die Texterkennung ist nicht verfügbar.");
- return window.Tesseract;
-}
-function applyOcrSuggestions(raw){
- const text=String(raw||"").replace(/\r/g,"").trim(),lines=text.split("\n").map(x=>x.trim()).filter(Boolean);
- const put=(id,value)=>{const field=$(id);if(field&&!field.value.trim()&&value)field.value=value;};
- const titleLine=lines.find(x=>x.length>=5&&x.length<=90&&!/^https?:/i.test(x)&&!/^\d{1,2}[.\-/]/.test(x));
- put("editTitle",titleLine||"");
- const dm=text.match(/\b(\d{1,2})[.\-/](\d{1,2})[.\-/](20\d{2})\b/);
- const iso=text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
- let date="";
- if(dm)date=dm[3]+"-"+String(dm[2]).padStart(2,"0")+"-"+String(dm[1]).padStart(2,"0");
- else if(iso)date=iso[1]+"-"+iso[2]+"-"+iso[3];
- const times=[...text.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:Uhr)?/gi)].map(m=>String(m[1]).padStart(2,"0")+":"+m[2]);
- if(date&&times.length&&!$("editStart").value)$("editStart").value=date+"T"+times[0];
- if(date&&times.length>1&&!$("editEnd").value)$("editEnd").value=date+"T"+times[1];
- if(!$("editDescription").value.trim())$("editDescription").value=lines.join("\n");
-}
-$("editImageNormal").addEventListener("change",()=>{if($("editImageNormal").files[0]){$("editImageAI").value="";preparedAiFile=null;preparedAiImagePath=null;$("editAiPreview").style.display="none";}});
-$("editImageGenerate").addEventListener("click",async()=>{
- const button=$("editImageGenerate"),file=$("editImageAI").files[0];
- if(!file){toast("Bitte zuerst ein Plakat auswählen.");return;}
- if($("editImageNormal").files[0]){$("editImageNormal").value="";toast("Der normale Bild-Upload wurde abgewählt. Es wird das Plakat aus dem Texterkennungsbereich verwendet.");}
- if(file.size>10*1024*1024){toast("Das Bild darf maximal 10 MB groß sein.");return;}
- if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");return;}
- button.disabled=true;button.textContent="Wird ausgelesen …";$("editImageAIHelp").textContent="Kostenlose Texterkennung wird im Browser gestartet. Beim ersten Mal werden Sprachdaten geladen …";
- $("editAiPreview").style.display="none";
- let worker=null;
- try{
-  const Tesseract=await loadTesseract();
-  worker=await Tesseract.createWorker("deu+eng");
-  const result=await worker.recognize(file);
-  const recognized=String(result?.data?.text||"").trim();
-  if(!recognized)throw new Error("Auf dem Plakat wurde kein lesbarer Text erkannt. Du kannst die Angaben weiterhin von Hand eintragen.");
-  preparedAiFile=file;preparedAiImagePath=null;
-  applyOcrSuggestions(recognized);
-  $("editAiPreviewImage").src=URL.createObjectURL(file);
-  $("editOcrText").textContent=recognized;
-  $("editAiPreview").style.display="block";
-  $("editImageAIHelp").textContent="Texterkennung abgeschlossen. Bitte alle Vorschläge kontrollieren.";
-  toast("Plakat kostenlos ausgelesen. Bitte Angaben prüfen.");
- }catch(err){
-  preparedAiFile=null;preparedAiImagePath=null;
-  $("editImageAIHelp").textContent="Texterkennung nicht abgeschlossen.";
-  toast(err.message||"Die Texterkennung ist fehlgeschlagen.");
- }finally{
-  if(worker)try{await worker.terminate();}catch(_){}
-  button.disabled=false;button.textContent="Plakat kostenlos auslesen";
- }
-});
-
 $("editEventForm").addEventListener("submit",async ev=>{
  ev.preventDefault();const button=$("editEventSave");button.disabled=true;button.textContent="Wird gespeichert …";
  let uploadedImagePath=null,createdCopyIds=[],parentUpdated=false;
@@ -456,14 +398,11 @@ $("editEventForm").addEventListener("submit",async ev=>{
   if(end&&end<=start)throw new Error("Das Veranstaltungsende muss nach dem Beginn liegen.");
   const eventId=$("editEventId").value,existing=eventId?events.find(x=>x.id===eventId):null;if(eventId&&!existing)throw new Error("Die Veranstaltung wurde nicht gefunden. Bitte lade die Verwaltung neu.");
   let newImagePath=existing?.image_path||null;
-  const normalFile=$("editImageNormal").files[0],aiFile=$("editImageAI").files[0];
-  if(normalFile&&aiFile)throw new Error("Bitte entscheide dich für genau einen Weg: normalen Bild-Upload oder Plakat-Texterkennung.");
-  const selectedFile=normalFile||aiFile;
+  const selectedFile=$("editImageNormal").files[0];
   if(selectedFile){
    if(selectedFile.size>10*1024*1024)throw new Error("Das Bild darf maximal 10 MB groß sein.");
    if(!["image/jpeg","image/png","image/webp"].includes(selectedFile.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");
-   if(aiFile&&preparedAiFile!==aiFile)throw new Error("Bitte zuerst im Bereich „Kostenlose Plakat-Texterkennung“ auslesen oder das Plakat stattdessen als normalen Bild-Upload hinzufügen.");
-   button.textContent=aiFile?"Plakatbild wird hochgeladen …":"Originalbild wird hochgeladen …";
+   button.textContent="Originalbild wird hochgeladen …";
    const ext=(selectedFile.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
    const path="submissions/admin-"+crypto.randomUUID()+"."+ext;
    const {error}=await db.storage.from("event-images").upload(path,selectedFile,{contentType:selectedFile.type,upsert:false});
