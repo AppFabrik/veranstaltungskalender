@@ -115,7 +115,7 @@ html.calendar-embed .hero:after{opacity:.35}
 <div class="form-field"><label for="editWebsite">Website / weitere Infos</label><input class="form-control" id="editWebsite" type="url" placeholder="https://…"></div>
 <div class="form-field"><label for="editStart">Beginn</label><input class="form-control" id="editStart" type="datetime-local" required></div>
 <div class="form-field"><label for="editEnd">Ende (optional)</label><input class="form-control" id="editEnd" type="datetime-local"></div><div class="form-field"><label for="editRepeat">Wiederholung</label><select class="form-control" id="editRepeat"><option value="none">Einmaliger Termin</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></div><div class="form-field"><label for="editRepeatCount">Zusätzliche Termine (1–24)</label><input class="form-control" id="editRepeatCount" type="number" min="1" max="24" value="3"><div class="form-help">Anzahl der weiteren Termine zusätzlich zum ersten Termin.</div></div>
-<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImage">Veranstaltungsbild ersetzen (JPG, PNG, WebP; max. 5 MB)</label><input class="form-control" id="editImage" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Kein neues Bild ausgewählt.</div><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
+<div class="form-field full"><label for="editDescription">Beschreibung</label><textarea class="form-control" id="editDescription"></textarea></div><div class="form-field full"><label for="editImage">Veranstaltungsbild hochladen (JPG, PNG, WebP; max. 10 MB)</label><input class="form-control" id="editImage" type="file" accept="image/jpeg,image/png,image/webp"><div class="form-help" id="editImageHelp">Ein hochgeladenes Bild wird automatisch auf sichtbare Schrift und grafische Beschriftungen geprüft und entsprechend bereinigt. Das bisherige Bild bleibt erhalten, wenn du kein neues auswählst.</div><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="editRemoveImage" type="checkbox"> Vorhandenes Bild entfernen</label></div>
 </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-close="editEventModal">Abbrechen</button><button type="submit" class="btn btn-primary" id="editEventSave">Änderungen speichern</button></div></form></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -400,10 +400,17 @@ $("editEventForm").addEventListener("submit",async ev=>{
   let newImagePath=existing?.image_path||null;
   const file=$("editImage").files[0];
   if(file){
-   if(file.size>5*1024*1024)throw new Error("Das Bild darf maximal 5 MB groß sein.");
+   if(file.size>10*1024*1024)throw new Error("Das Bild darf maximal 10 MB groß sein.");
    if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");
-   const ext=file.name.split(".").pop().toLowerCase(),path="submissions/"+crypto.randomUUID()+"."+ext;
-   const uploaded=await db.storage.from("event-images").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;newImagePath=path;uploadedImagePath=path;
+   button.textContent="Bild wird automatisch bereinigt …";
+   toast("Das Bild wird geprüft und sichtbare Schrift wird nach Möglichkeit entfernt. Bitte einen Moment warten.");
+   const formData=new FormData();
+   formData.append("image",file,file.name);
+   const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
+   if(error)throw new Error(error.message||"Die automatische Bildbearbeitung ist fehlgeschlagen.");
+   if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
+   newImagePath=data.image_path;
+   uploadedImagePath=newImagePath;
   }else if($("editRemoveImage").checked)newImagePath=null;
   const frequency=$("editRepeat").value,repeatCount=Math.min(24,Math.max(1,Number($("editRepeatCount").value)||1));
   const recurrence=existing?.recurrence?.generated?existing.recurrence:(frequency==="none"?{type:"none"}:{frequency,count:repeatCount,generated:true,series_id:eventId||crypto.randomUUID()});
