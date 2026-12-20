@@ -341,12 +341,12 @@ async function refreshPublicPushButton(){
 $("togglePublicPush").addEventListener("click",async()=>{
  const button=$("togglePublicPush"),status=$("publicPushStatus");button.disabled=true;status.textContent="Push-Einstellungen werden geöffnet …";
  try{
-  const registration=await getCalendarPushRegistration();let sub=await registration.pushManager.getSubscription();
-  if(button.dataset.enabled==="true"&&sub){
-   const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-unsubscribe",endpoint:sub.endpoint}});
-   if(error)throw error;await sub.unsubscribe();status.textContent="Du erhältst auf diesem Gerät keine Kalender-Pushnachrichten mehr.";
+  if(button.dataset.enabled==="true"){
+   const registration=await getCalendarPushRegistration();const sub=await registration.pushManager.getSubscription();
+   if(sub){const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-unsubscribe",endpoint:sub.endpoint}});if(error)throw error;await sub.unsubscribe();}
+   status.textContent="Du erhältst auf diesem Gerät keine Kalender-Pushnachrichten mehr.";
   }else{
-   sub=await ensureCalendarPushSubscription();
+   const sub=await ensureCalendarPushSubscription();
    const {error}=await db.functions.invoke("calendar-push",{body:{action:"public-subscribe",subscription:sub.toJSON()}});
    if(error){await sub.unsubscribe();throw error;}
    status.textContent="Push aktiviert! Du wirst über neu eingegangene Veranstaltungen informiert.";
