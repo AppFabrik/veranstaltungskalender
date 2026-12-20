@@ -124,6 +124,7 @@ const SUPABASE_URL="https://zgxczxdyuzfywkyyfeyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let categories=[],events=[],currentAdmin=null,activeAdminTab="overview",settings={},calendarView="list",calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),submitterPushSubscription=null;
+let preparedAiFile=null,preparedAiImagePath=null;
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function safeHttpUrl(value){try{const u=new URL(String(value||""));return u.protocol==="https:"||u.protocol==="http:"?u.href:null;}catch(_){return null;}}
@@ -381,7 +382,7 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function openEventEditor(e){
- const isNew=!e;
+ const isNew=!e;preparedAiFile=null;preparedAiImagePath=null;
  $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImageNormal").value="";$("editImageAI").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Für diese Veranstaltung ist bereits ein Bild gespeichert. Ein neuer normaler Upload ersetzt es.": "Noch kein Bild hinterlegt.";$("editImageAIHelp").textContent="Nur verwenden, wenn das Bild vorher durch die KI bearbeitet werden soll.";
  $("editEventModal").querySelector("h2").textContent=isNew?"Veranstaltung anlegen":"Veranstaltung bearbeiten";$("editEventSave").textContent=isNew?"Veranstaltung veröffentlichen":"Änderungen speichern";
  $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
@@ -405,13 +406,38 @@ $("editEventForm").addEventListener("submit",async ev=>{
    if(selectedFile.size>10*1024*1024)throw new Error("Das Bild darf maximal 10 MB groß sein.");
    if(!["image/jpeg","image/png","image/webp"].includes(selectedFile.type))throw new Error("Bitte ein JPG-, PNG- oder WebP-Bild auswählen.");
    if(aiFile){
-    button.textContent="Bild wird mit KI bearbeitet …";
-    toast("Die KI bearbeitet das Bild. Bitte einen Moment warten.");
-    const formData=new FormData();formData.append("image",aiFile,aiFile.name);
-    const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
-    if(error)throw new Error(error.message||"Die KI-Bildbearbeitung ist fehlgeschlagen.");
-    if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
-    newImagePath=data.image_path;uploadedImagePath=newImagePath;
+    if(preparedAiFile===aiFile&&preparedAiImagePath){
+     newImagePath=preparedAiImagePath;uploadedImagePath=preparedAiImagePath;
+    }else{
+     button.textContent="Plakat wird ausgewertet und Bild bearbeitet …";
+     toast("Die KI liest die Veranstaltungsangaben aus und bearbeitet das Bild. Bitte einen Moment warten.");
+     const formData=new FormData();formData.append("image",aiFile,aiFile.name);
+     const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
+     if(error)throw new Error(error.message||"Die KI-Auswertung/Bildbearbeitung ist fehlgeschlagen.");
+     if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
+     newImagePath=data.image_path;uploadedImagePath=newImagePath;
+     preparedAiFile=aiFile;preparedAiImagePath=newImagePath;
+     const extracted=data.event_data||{};
+     const fillIfEmpty=(id,value)=>{const field=$(id);if(field&&value&& !field.value.trim())field.value=String(value).trim();};
+     fillIfEmpty("editTitle",extracted.title);
+     fillIfEmpty("editOrganizer",extracted.organizer);
+     fillIfEmpty("editLocation",extracted.location);
+     fillIfEmpty("editWebsite",extracted.website);
+     fillIfEmpty("editDescription",extracted.description);
+     const date=/^\\d{4}-\\d{2}-\\d{2}$/.test(extracted.date||"")?extracted.date:"";
+     const startTime=/^\\d{2}:\\d{2}$/.test(extracted.start_time||"")?extracted.start_time:"";
+     const endTime=/^\\d{2}:\\d{2}$/.test(extracted.end_time||"")?extracted.end_time:"";
+     if(date&&startTime&&!$("editStart").value)$("editStart").value=date+"T"+startTime;
+     if(date&&endTime&&!$("editEnd").value)$("editEnd").value=date+"T"+endTime;
+     if(extracted.category&&!$("editCategory").value){
+      const wanted=String(extracted.category).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");
+      const match=categories.find(c=>{const name=String(c.name||"").toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]/g,"");return name===wanted||name.includes(wanted)||wanted.includes(name);});
+      if(match)$("editCategory").value=match.id;
+     }
+     const notes=String(extracted.notes||"").trim();
+     toast("Angaben wurden in die Formularfelder übernommen. Bitte prüfen und anschließend erneut auf „Angaben prüfen & speichern“ tippen."+ (notes?" Hinweis: "+notes:""));
+     return;
+    }
    }else{
     button.textContent="Originalbild wird hochgeladen …";
     const ext=(normalFile.name.split(".").pop()||"jpg").toLowerCase();
@@ -436,7 +462,7 @@ $("editEventForm").addEventListener("submit",async ev=>{
   if(!parentUpdated&&createdCopyIds.length){const cleanup=await db.from("events").delete().in("id",createdCopyIds);if(cleanup.error)console.warn("Wiederholungstermine konnten nicht vollständig zurückgerollt werden:",cleanup.error.message);}
   if(!parentUpdated&&uploadedImagePath){const cleanup=await db.storage.from("event-images").remove([uploadedImagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);}
   toast(err.message||"Speichern fehlgeschlagen.");
- }finally{button.disabled=false;button.textContent=$("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen";}
+ }finally{button.disabled=false;button.textContent=(preparedAiFile&&preparedAiFile===$("editImageAI").files[0])?"Angaben prüfen & speichern":($("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen");}
 });
 async function adminAction(action,id){
  const e=events.find(x=>x.id===id);if(!e)return;
