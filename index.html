@@ -70,7 +70,7 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 <footer><div class="shell footer-inner"><div><div class="footer-brand">HEIMBURG · VERANSTALTUNGSKALENDER</div><div class="footer-note">Ein gemeinsamer Überblick über das Leben in unserem Ort.</div></div><div class="footer-links"><a href="#termine">Termine</a><a href="#mitmachen">Veranstaltung melden</a><button id="footerAdmin" style="background:none;border:0;color:inherit;padding:0">Verwaltung</button></div></div></footer>
 
 <div class="modal-backdrop" id="submitModal"><div class="modal"><div class="modal-head"><h2>Veranstaltung eintragen</h2><button class="close-btn" data-close="submitModal">×</button></div><div class="modal-body">
-<div class="notice">Dein Vorschlag wird zunächst geprüft und erst danach öffentlich im Kalender angezeigt. Die mit * markierten Felder sind Pflichtfelder.</div>
+<div class="notice">Dein Vorschlag wird zunächst geprüft und erst danach öffentlich im Kalender angezeigt. Die mit * markierten Felder sind Pflichtfelder.</div><div style="margin:0 0 16px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#f7f5ed"><label style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:12px;color:var(--forest)"><input id="fPushOptIn" type="checkbox" style="width:18px;height:18px"> Ich möchte eine Push-Nachricht erhalten, sobald mein Vorschlag geprüft und veröffentlicht wurde.</label><div class="form-help" id="fPushStatus" style="margin:6px 0 0 28px">Optional – dafür müssen Benachrichtigungen im Browser erlaubt sein.</div></div>
 <form id="submitForm"><div class="form-grid">
 <div class="form-field full"><label for="fTitle">Titel der Veranstaltung *</label><input class="form-control" id="fTitle" required maxlength="140" placeholder="z. B. Heimburger Sommerfest"></div>
 <div class="form-field"><label for="fOrganizer">Veranstalter / Verein *</label><input class="form-control" id="fOrganizer" required maxlength="120"></div>
@@ -115,7 +115,7 @@ footer{background:#132f28;color:#fff;padding:38px 0}.footer-inner{display:flex;j
 const SUPABASE_URL="https://zgxczxdyuzfywkyyfeyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let categories=[],events=[],currentAdmin=null,activeAdminTab="overview",settings={},calendarView="list",calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+let categories=[],events=[],currentAdmin=null,activeAdminTab="overview",settings={},calendarView="list",calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),submitterPushSubscription=null;
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function safeHttpUrl(value){try{const u=new URL(String(value||""));return u.protocol==="https:"||u.protocol==="http:"?u.href:null;}catch(_){return null;}}
@@ -241,7 +241,7 @@ function renderEvents(){
  }).join("");
  $("eventsList").querySelectorAll("[data-event]").forEach(b=>b.addEventListener("click",()=>showDetail(b.dataset.event)));
 }
-$("togglePublicArchive").addEventListener("click",loadPublicArchive);
+$("heroSubmit").addEventListener("click",()=>openModal("submitModal"));$("submitOpen").addEventListener("click",()=>openModal("submitModal"));$("togglePublicArchive").addEventListener("click",loadPublicArchive);
 $("searchInput").addEventListener("input",renderEvents);$("categoryFilter").addEventListener("change",renderEvents);$("periodFilter").addEventListener("change",renderEvents);
 function renderMonthCalendar(list){
  $("listLayout").classList.add("hidden");$("monthToolbar").classList.remove("hidden");$("monthCalendar").classList.remove("hidden");
@@ -291,6 +291,21 @@ function showDetail(id){
  $("shareEvent").addEventListener("click",async()=>{const eventUrl=new URL(location.href);eventUrl.searchParams.set("event",e.id);const share={title:e.title,text:e.title+" · "+dateFmt(e.start_at)+" · "+e.location,url:eventUrl.toString()};if(navigator.share){try{await navigator.share(share)}catch(_){}}else{await navigator.clipboard.writeText(share.text+" "+share.url);toast("Veranstaltungstext kopiert.")}});
  $("shareWhatsApp").addEventListener("click",()=>{const eventUrl=new URL(location.href);eventUrl.searchParams.set("event",e.id);const text=[e.title,dateFmt(e.start_at)+(e.end_at?" · "+timeFmt(e.start_at)+"–"+timeFmt(e.end_at)+" Uhr":" · "+timeFmt(e.start_at)+" Uhr"),e.location,e.organizer,eventUrl.toString()].filter(Boolean).join("\n");window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener,noreferrer")});
 }
+const CALENDAR_VAPID_PUBLIC_KEY="BDw5yqfz_gflUwo1XqFGTzIqiVOdywLiStdz7TxrJG8Vqz3jbEc8Kb4npBjoNyDvdngmimCddZV88sN864za6mM";
+function decodePushKey(value){const padding="=".repeat((4-value.length%4)%4);const raw=atob(value.replace(/-/g,"+").replace(/_/g,"/")+padding);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+async function createCalendarPushSubscription(){
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Dieser Browser unterstützt keine Push-Benachrichtigungen.");
+ const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Bitte erlaube Benachrichtigungen in deinem Browser.");
+ const registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});await navigator.serviceWorker.ready;
+ let sub=await registration.pushManager.getSubscription();if(!sub)sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodePushKey(CALENDAR_VAPID_PUBLIC_KEY)});
+ return sub.toJSON();
+}
+$("fPushOptIn").addEventListener("change",async e=>{
+ const status=$("fPushStatus");if(!e.target.checked){submitterPushSubscription=null;status.textContent="Keine Push-Benachrichtigung ausgewählt.";return}
+ status.textContent="Bitte die Browser-Abfrage bestätigen …";
+ try{submitterPushSubscription=await createCalendarPushSubscription();status.textContent="Push aktiviert. Du erhältst eine Nachricht nach der Freigabe."}
+ catch(err){e.target.checked=false;submitterPushSubscription=null;status.textContent=err.message}
+});
 $("submitForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=$("submitButton");button.disabled=true;button.textContent="Wird gesendet …";
  const file=$("fImage").files[0];let imagePath=null,eventStored=false;
@@ -303,8 +318,10 @@ $("submitForm").addEventListener("submit",async e=>{
   const createdEventId=crypto.randomUUID();
   const payload={id:createdEventId,title:$("fTitle").value.trim(),organizer:$("fOrganizer").value.trim(),category_id:$("fCategory").value,location:$("fLocation").value.trim(),website_url:$("fWebsite").value.trim()||null,start_at:new Date(startValue).toISOString(),end_at:endValue?new Date(endValue).toISOString():null,description:$("fDescription").value.trim(),submitter_name:$("fName").value.trim(),submitter_email:$("fEmail").value.trim(),submitter_phone:$("fPhone").value.trim()||null,image_path:imagePath,status:"pending"};
   const {error}=await db.from("events").insert(payload);if(error)throw error;eventStored=true;
+   const {error:pushError}=await db.functions.invoke("calendar-push",{body:{action:"new-submission",event_id:createdEventId,subscription:submitterPushSubscription}});
+   if(pushError)console.warn("Push-Hinweis zur Einreichung:",pushError.message);
   $("submitMessage").className="notice success";$("submitMessage").textContent="Vielen Dank! Dein Veranstaltungsvorschlag ist eingegangen und wird vom Kalenderteam geprüft.";$("submitMessage").classList.remove("hidden");
-  $("submitForm").reset();$("submitMessage").scrollIntoView({behavior:"smooth",block:"nearest"});toast("Dein Vorschlag wurde übermittelt.");
+  $("submitForm").reset();submitterPushSubscription=null;$("fPushStatus").textContent="Optional – dafür müssen Benachrichtigungen im Browser erlaubt sein.";$("submitMessage").scrollIntoView({behavior:"smooth",block:"nearest"});toast("Dein Vorschlag wurde übermittelt.");
  }catch(err){if(imagePath&&!eventStored){const cleanup=await db.storage.from("event-images").remove([imagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);} $("submitMessage").className="notice error";$("submitMessage").textContent="Das hat leider nicht geklappt: "+(err.message||"Bitte versuche es später erneut.");$("submitMessage").classList.remove("hidden");}
  finally{button.disabled=false;button.textContent="Vorschlag senden"}
 });
@@ -333,12 +350,13 @@ async function renderAdmin(){
  const box=$("adminContent");
  if(activeAdminTab==="overview"){
   const pending=events.filter(e=>e.status==="pending").length,published=events.filter(e=>e.status==="published").length,archived=events.filter(e=>e.status==="archived").length;
-  box.innerHTML='<h3>Guten Tag!</h3><div class="admin-sub">Hier ist der aktuelle Überblick über den Veranstaltungskalender.</div><div class="stat-grid"><div class="stat"><span>Veröffentlicht</span><strong>'+published+'</strong></div><div class="stat"><span>Zu prüfen</span><strong>'+pending+'</strong></div><div class="stat"><span>Archiviert</span><strong>'+archived+'</strong></div></div><div class="notice">Neue Veranstaltungsvorschläge findest du unter „Eingänge“. Erst nach deiner Freigabe werden sie öffentlich angezeigt.</div><button class="btn btn-primary btn-small" id="goPending">Eingänge prüfen →</button>';
+  box.innerHTML='<h3>Guten Tag!</h3><div class="admin-sub">Hier ist der aktuelle Überblick über den Veranstaltungskalender.</div><div class="notice" style="margin:0 0 18px"><strong>Push-Benachrichtigungen</strong><br>Hier kannst du Push-Nachrichten für dieses Gerät jederzeit ein- oder ausschalten.<div style="margin-top:10px"><button class="btn btn-primary btn-small" id="toggleCalendarPush" type="button">Push-Einstellungen laden …</button> <span id="adminPushStatus" class="form-help"></span></div></div><div class="stat-grid"><div class="stat"><span>Veröffentlicht</span><strong>'+published+'</strong></div><div class="stat"><span>Zu prüfen</span><strong>'+pending+'</strong></div><div class="stat"><span>Archiviert</span><strong>'+archived+'</strong></div></div><div class="notice">Neue Veranstaltungsvorschläge findest du unter „Eingänge“. Erst nach deiner Freigabe werden sie öffentlich angezeigt.</div><button class="btn btn-primary btn-small" id="goPending">Eingänge prüfen →</button>';
   $("goPending").addEventListener("click",()=>switchAdmin("pending"));
- }else if(activeAdminTab==="pending"||activeAdminTab==="events"||activeAdminTab==="archive"){
+   const pushButton=$("toggleCalendarPush"),pushStatus=$("adminPushStatus");let deviceSubscription=null;try{const registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});await navigator.serviceWorker.ready;deviceSubscription=await registration.pushManager.getSubscription();}catch(err){pushStatus.textContent=err.message;}const refreshPushButton=async()=>{if(!deviceSubscription){pushButton.textContent="Push auf diesem Gerät einschalten";pushButton.dataset.enabled="false";return;}const {data,error}=await db.from("calendar_push_subscriptions").select("id").eq("endpoint",deviceSubscription.endpoint).eq("subscriber_type","admin").is("event_id",null).maybeSingle();if(error)throw error;pushButton.dataset.enabled=String(!!data);pushButton.textContent=data?"Push auf diesem Gerät ausschalten":"Push auf diesem Gerät einschalten";};await refreshPushButton();pushButton.addEventListener("click",async()=>{pushButton.disabled=true;try{if(pushButton.dataset.enabled==="true"){const {error}=await db.from("calendar_push_subscriptions").delete().eq("endpoint",deviceSubscription.endpoint).eq("subscriber_type","admin").is("event_id",null);if(error)throw error;await deviceSubscription.unsubscribe();deviceSubscription=null;pushStatus.textContent="Push ist für dieses Gerät ausgeschaltet.";}else{deviceSubscription=await createCalendarPushSubscription();const {data,error}=await db.from("calendar_push_subscriptions").select("id").eq("endpoint",deviceSubscription.endpoint).eq("subscriber_type","admin").is("event_id",null).maybeSingle();if(error)throw error;if(!data){const {error:insertError}=await db.from("calendar_push_subscriptions").insert({endpoint:deviceSubscription.endpoint,p256dh:deviceSubscription.keys?.p256dh,auth:deviceSubscription.keys?.auth,subscriber_type:"admin",event_id:null});if(insertError)throw insertError;}pushStatus.textContent="Push ist für dieses Gerät eingeschaltet.";}await refreshPushButton();}catch(err){pushStatus.textContent=err.message||"Push-Einstellung fehlgeschlagen.";}finally{pushButton.disabled=false;}});
+  }else if(activeAdminTab==="pending"||activeAdminTab==="events"||activeAdminTab==="archive"){
   const list=events.filter(e=>activeAdminTab==="pending"?e.status==="pending":activeAdminTab==="archive"?e.status==="archived":e.status!=="pending"&&e.status!=="archived");
-  box.innerHTML='<h3>'+(activeAdminTab==="pending"?"Eingereichte Vorschläge":activeAdminTab==="archive"?"Archivierte Veranstaltungen":"Veranstaltungen verwalten")+'</h3><div class="admin-sub">'+list.length+' Einträge</div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Veranstaltung</th><th>Datum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>'+list.map(e=>'<tr><td><strong>'+esc(e.title)+'</strong><br><span style="color:var(--muted)">'+esc(e.organizer)+'</span></td><td>'+dateFmt(e.start_at)+'</td><td><span class="pill '+esc(e.status)+'">'+({pending:"Zu prüfen",published:"Veröffentlicht",rejected:"Abgelehnt",archived:"Archiviert"}[e.status]||e.status)+'</span></td><td><div class="table-actions">'+(e.status==="pending"?'<button class="btn btn-primary btn-small" data-action="publish" data-id="'+e.id+'">Freigeben</button><button class="btn btn-quiet btn-small" data-action="reject" data-id="'+e.id+'">Ablehnen</button>':e.status==="archived"?'<button class="btn btn-quiet btn-small" data-action="restore" data-id="'+e.id+'">Wiederherstellen</button>':'<button class="btn btn-quiet btn-small" data-action="archive" data-id="'+e.id+'">Archivieren</button>')+'<button class="btn btn-quiet btn-small" data-action="edit" data-id="'+e.id+'">Bearbeiten</button><button class="btn btn-quiet btn-small" data-action="delete" data-id="'+e.id+'">Löschen</button></div></td></tr>').join("")+'</tbody></table></div>';
-  box.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>adminAction(b.dataset.action,b.dataset.id)));
+  box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3>'+(activeAdminTab==="pending"?"Eingereichte Vorschläge":activeAdminTab==="archive"?"Archivierte Veranstaltungen":"Veranstaltungen verwalten")+'</h3><div class="admin-sub">'+list.length+' Einträge</div></div>'+(activeAdminTab==="events"?'<button class="btn btn-primary btn-small" id="adminCreateEvent" type="button">＋ Veranstaltung anlegen</button>':'')+'</div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Veranstaltung</th><th>Datum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>'+list.map(e=>'<tr><td><strong>'+esc(e.title)+'</strong><br><span style="color:var(--muted)">'+esc(e.organizer)+'</span></td><td>'+dateFmt(e.start_at)+'</td><td><span class="pill '+esc(e.status)+'">'+({pending:"Zu prüfen",published:"Veröffentlicht",rejected:"Abgelehnt",archived:"Archiviert"}[e.status]||e.status)+'</span></td><td><div class="table-actions">'+(e.status==="pending"?'<button class="btn btn-primary btn-small" data-action="publish" data-id="'+e.id+'">Freigeben</button><button class="btn btn-quiet btn-small" data-action="reject" data-id="'+e.id+'">Ablehnen</button>':e.status==="archived"?'<button class="btn btn-quiet btn-small" data-action="restore" data-id="'+e.id+'">Wiederherstellen</button>':'<button class="btn btn-quiet btn-small" data-action="archive" data-id="'+e.id+'">Archivieren</button>')+'<button class="btn btn-quiet btn-small" data-action="edit" data-id="'+e.id+'">Bearbeiten</button><button class="btn btn-quiet btn-small" data-action="delete" data-id="'+e.id+'">Löschen</button></div></td></tr>').join("")+'</tbody></table></div>';
+  box.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>adminAction(b.dataset.action,b.dataset.id)));const createButton=$("adminCreateEvent");if(createButton)createButton.addEventListener("click",()=>openEventEditor(null));
  }else if(activeAdminTab==="categories"){
   box.innerHTML='<h3>Kategorien verwalten</h3><div class="admin-sub">Kategorien anlegen, umbenennen, farblich kennzeichnen oder aus der öffentlichen Auswahl nehmen.</div><form id="categoryForm"><input type="hidden" id="categoryId"><div class="form-grid"><div class="form-field"><label for="categoryName">Kategoriename</label><input class="form-control" id="categoryName" maxlength="60" required placeholder="z. B. Kultur & Musik"></div><div class="form-field"><label for="categoryColor">Kennfarbe</label><input class="form-control" id="categoryColor" type="color" value="#315b46" style="height:46px;padding:5px"></div><div class="form-field"><label for="categoryOrder">Sortierposition (automatisch)</label><input class="form-control" id="categoryOrder" type="number" value="0" readonly><small class="form-help">Neue Kategorien werden hinten angefügt. Die Reihenfolge änderst du unten mit ↑ und ↓.</small></div><div class="form-field"><label for="categoryDescription">Beschreibung</label><input class="form-control" id="categoryDescription" maxlength="180"></div></div><div class="form-actions"><button type="button" class="btn btn-quiet" id="categoryReset">Leeren</button><button type="submit" class="btn btn-primary" id="categorySave">Kategorie speichern</button></div></form><div style="margin-top:24px" id="categoryAdminList"></div>';
   renderCategoryAdmin();
@@ -355,8 +373,10 @@ async function renderAdmin(){
 function switchAdmin(tab){activeAdminTab=tab;document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===tab));renderAdmin()}
 function toDateTimeLocal(value){if(!value)return "";const d=new Date(value);const pad=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
 function openEventEditor(e){
- $("editEventId").value=e.id;$("editTitle").value=e.title||"";$("editOrganizer").value=e.organizer||"";$("editLocation").value=e.location||"";$("editWebsite").value=e.website_url||"";$("editStart").value=toDateTimeLocal(e.start_at);$("editEnd").value=toDateTimeLocal(e.end_at);$("editRepeat").value=e.recurrence?.frequency||"none";$("editRepeatCount").value=e.recurrence?.count||"3";$("editRepeat").disabled=!!e.recurrence?.generated;$("editRepeatCount").disabled=!!e.recurrence?.generated;$("editDescription").value=e.description||"";$("editImage").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e.image_path?"Vorhandenes Bild ist gespeichert.":"Für diese Veranstaltung ist noch kein Bild hinterlegt.";
- $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e.category_id||"";
+ const isNew=!e;
+ $("editEventId").value=e?.id||"";$("editTitle").value=e?.title||"";$("editOrganizer").value=e?.organizer||"";$("editLocation").value=e?.location||"";$("editWebsite").value=e?.website_url||"";$("editStart").value=e?toDateTimeLocal(e.start_at):"";$("editEnd").value=e?toDateTimeLocal(e.end_at):"";$("editRepeat").value=e?.recurrence?.frequency||"none";$("editRepeatCount").value=e?.recurrence?.count||"3";$("editRepeat").disabled=!!e?.recurrence?.generated;$("editRepeatCount").disabled=!!e?.recurrence?.generated;$("editDescription").value=e?.description||"";$("editImage").value="";$("editRemoveImage").checked=false;$("editImageHelp").textContent=e?.image_path?"Vorhandenes Bild ist gespeichert.":"Für diese Veranstaltung ist noch kein Bild hinterlegt.";
+ $("editEventModal").querySelector("h2").textContent=isNew?"Veranstaltung anlegen":"Veranstaltung bearbeiten";$("editEventSave").textContent=isNew?"Veranstaltung veröffentlichen":"Änderungen speichern";
+ $("editCategory").innerHTML=categories.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");$("editCategory").value=e?.category_id||"";
  openModal("editEventModal");
 }
 $("editEventForm").addEventListener("submit",async ev=>{
@@ -368,8 +388,8 @@ $("editEventForm").addEventListener("submit",async ev=>{
   if(endValue&&Number.isNaN(new Date(endValue).getTime()))throw new Error("Bitte ein gültiges Veranstaltungsende eintragen.");
   const start=new Date(startValue),end=endValue?new Date(endValue):null;
   if(end&&end<=start)throw new Error("Das Veranstaltungsende muss nach dem Beginn liegen.");
-  const eventId=$("editEventId").value,existing=events.find(x=>x.id===eventId);if(!existing)throw new Error("Die Veranstaltung wurde nicht gefunden. Bitte lade die Verwaltung neu.");
-  let newImagePath=existing.image_path||null;
+  const eventId=$("editEventId").value,existing=eventId?events.find(x=>x.id===eventId):null;if(eventId&&!existing)throw new Error("Die Veranstaltung wurde nicht gefunden. Bitte lade die Verwaltung neu.");
+  let newImagePath=existing?.image_path||null;
   const file=$("editImage").files[0];
   if(file){
    if(file.size>5*1024*1024)throw new Error("Das Bild darf maximal 5 MB groß sein.");
@@ -378,21 +398,21 @@ $("editEventForm").addEventListener("submit",async ev=>{
    const uploaded=await db.storage.from("event-images").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;newImagePath=path;uploadedImagePath=path;
   }else if($("editRemoveImage").checked)newImagePath=null;
   const frequency=$("editRepeat").value,repeatCount=Math.min(24,Math.max(1,Number($("editRepeatCount").value)||1));
-  const recurrence=existing.recurrence?.generated?existing.recurrence:(frequency==="none"?null:{frequency,count:repeatCount,generated:true,series_id:eventId});
+  const recurrence=existing?.recurrence?.generated?existing.recurrence:(frequency==="none"?{type:"none"}:{frequency,count:repeatCount,generated:true,series_id:eventId||crypto.randomUUID()});
   const payload={title:$("editTitle").value.trim(),organizer:$("editOrganizer").value.trim(),category_id:$("editCategory").value,location:$("editLocation").value.trim(),website_url:$("editWebsite").value.trim()||null,start_at:start.toISOString(),end_at:end?end.toISOString():null,description:$("editDescription").value.trim(),image_path:newImagePath,recurrence};
-  if(frequency!=="none"&&!existing.recurrence?.generated){
+  if(existing&&frequency!=="none"&&!existing.recurrence?.generated){
    const makeDate=(base,n)=>{const d=new Date(base);if(frequency==="weekly")d.setDate(d.getDate()+7*n);else if(frequency==="monthly"){const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));}else d.setFullYear(d.getFullYear()+n);return d;};
    const copies=Array.from({length:repeatCount},(_,index)=>{const n=index+1,copyStart=makeDate(start,n),copyEnd=end?new Date(makeDate(end,n)):null,id=crypto.randomUUID();createdCopyIds.push(id);return {...payload,id,start_at:copyStart.toISOString(),end_at:copyEnd?copyEnd.toISOString():null,recurrence:{...recurrence,generated:true,series_id:eventId,sequence:n},status:existing.status,published_at:existing.published_at||null,submitter_name:existing.submitter_name,submitter_email:existing.submitter_email,submitter_phone:existing.submitter_phone};});
    const {error:copyError}=await db.from("events").insert(copies);if(copyError)throw copyError;
   }
-  const {error}=await db.from("events").update(payload).eq("id",eventId);if(error)throw error;parentUpdated=true;
-  if(existing.image_path&&existing.image_path!==newImagePath){const removed=await db.storage.from("event-images").remove([existing.image_path]);if(removed.error)console.warn("Altes Veranstaltungsbild konnte nicht entfernt werden:",removed.error.message);}
-  closeModal("editEventModal");await loadEvents();renderAdmin();toast("Veranstaltung aktualisiert.");
+  if(existing){const {error}=await db.from("events").update(payload).eq("id",eventId);if(error)throw error;parentUpdated=true;}else{const {error}=await db.from("events").insert({...payload,id:crypto.randomUUID(),status:"published",published_at:new Date().toISOString(),submitter_name:"Kalenderverwaltung",submitter_email:currentAdmin?.email||""});if(error)throw error;parentUpdated=true;}
+  if(existing?.image_path&&existing.image_path!==newImagePath){const removed=await db.storage.from("event-images").remove([existing.image_path]);if(removed.error)console.warn("Altes Veranstaltungsbild konnte nicht entfernt werden:",removed.error.message);}
+  closeModal("editEventModal");await loadEvents();renderAdmin();toast(existing?"Veranstaltung aktualisiert.":"Veranstaltung veröffentlicht.");
  }catch(err){
   if(!parentUpdated&&createdCopyIds.length){const cleanup=await db.from("events").delete().in("id",createdCopyIds);if(cleanup.error)console.warn("Wiederholungstermine konnten nicht vollständig zurückgerollt werden:",cleanup.error.message);}
   if(!parentUpdated&&uploadedImagePath){const cleanup=await db.storage.from("event-images").remove([uploadedImagePath]);if(cleanup.error)console.warn("Nicht verwendetes Veranstaltungsbild konnte nicht entfernt werden:",cleanup.error.message);}
   toast(err.message||"Speichern fehlgeschlagen.");
- }finally{button.disabled=false;button.textContent="Änderungen speichern";}
+ }finally{button.disabled=false;button.textContent=$("editEventId").value?"Änderungen speichern":"Veranstaltung veröffentlichen";}
 });
 async function adminAction(action,id){
  const e=events.find(x=>x.id===id);if(!e)return;
@@ -400,7 +420,7 @@ async function adminAction(action,id){
  }else if(action==="publish"){
   const eventEnd=new Date(e.end_at||e.start_at),today=new Date();eventEnd.setHours(0,0,0,0);today.setHours(0,0,0,0);
   if(eventEnd<today){const {error}=await db.from("events").update({status:"archived"}).eq("id",id);if(error){toast(error.message);return}await loadEvents();renderAdmin();toast("Der Termin liegt bereits in der Vergangenheit und wurde direkt archiviert.");return;}
-  const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}
+  const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);
  }else if(action==="reject"){
   if(!confirm("Diesen Vorschlag wirklich ablehnen?"))return;const {error}=await db.from("events").update({status:"rejected"}).eq("id",id);if(error){toast(error.message);return}
  }else if(action==="archive"){
@@ -408,7 +428,7 @@ async function adminAction(action,id){
  }else if(action==="restore"){
   const cutoff=new Date();cutoff.setHours(0,0,0,0);const eventDay=new Date(e.end_at||e.start_at);eventDay.setHours(0,0,0,0);
   if(eventDay<cutoff){toast("Vergangene Termine können nicht direkt wieder veröffentlicht werden. Bitte zuerst das Veranstaltungsdatum bearbeiten.");return;}
-  if(!confirm("Diese Veranstaltung wieder veröffentlichen?"))return;const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}
+  if(!confirm("Diese Veranstaltung wieder veröffentlichen?"))return;const {error}=await db.from("events").update({status:"published",published_at:new Date().toISOString()}).eq("id",id);if(error){toast(error.message);return}const pushResult=await db.functions.invoke("calendar-push",{body:{action:"published",event_id:id}});if(pushResult.error)console.warn("Freigabe-Push:",pushResult.error.message);
  }else if(action==="delete"){
   if(!confirm("„"+e.title+"“ wirklich endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden."))return;
   const {error}=await db.from("events").delete().eq("id",id);if(error){toast(error.message);return}
