@@ -487,11 +487,19 @@ init();
 
 let installPromptEvent=null;
 const installButton=$("installApp");
+// Der Installationsknopf bleibt auch in Jimdo-Einbettungen sichtbar.
+const isStandalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+installButton.hidden=isStandalone;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPromptEvent=event;installButton.hidden=false;});
 window.addEventListener("appinstalled",()=>{installPromptEvent=null;installButton.hidden=true;toast("Heimburg-Kalender wurde installiert.");});
 installButton.addEventListener("click",async()=>{
- if(installPromptEvent){installPromptEvent.prompt();const choice=await installPromptEvent.userChoice;installPromptEvent=null;installButton.hidden=true;if(choice.outcome==="accepted")toast("Installation gestartet.");return;}
- toast("Zum Installieren bitte das Browsermenü öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
+ if(installPromptEvent){installPromptEvent.prompt();const choice=await installPromptEvent.userChoice;installPromptEvent=null;if(choice.outcome==="accepted"){installButton.hidden=true;toast("Installation gestartet.");}return;}
+ if(window.top!==window.self){
+  window.open("https://appfabrik.github.io/veranstaltungskalender/","_blank","noopener");
+  toast("Der Kalender wurde in einem eigenen Tab geöffnet. Dort kannst du ihn über das Browsermenü installieren.");
+  return;
+ }
+ toast("Bitte im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
 });
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("Service Worker:",err)))}
 </script>
