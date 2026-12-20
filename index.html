@@ -649,6 +649,6 @@ installButton.addEventListener("click",async()=>{
  }
  toast("Bitte im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.");
 });
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=10").catch(err=>console.warn("Service Worker:",err)))}
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js?v=11").catch(err=>console.warn("Service Worker:",err)))}
 </script>
 </body></html>
