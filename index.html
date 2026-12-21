@@ -501,7 +501,6 @@ async function renderAdmin(){
    deviceSubscription=await registration.pushManager.getSubscription();
    if(!deviceSubscription){pushButton.dataset.enabled="false";pushButton.textContent="Push auf diesem Gerät einschalten";return;}
    const data=await invokeAdminCalendarPush({action:"admin-status",endpoint:deviceSubscription.endpoint});
-   if(error)throw error;
    pushButton.dataset.enabled=String(!!data?.subscribed);
    pushButton.textContent=data?.subscribed?"Push auf diesem Gerät ausschalten":"Push auf diesem Gerät einschalten";
   };
