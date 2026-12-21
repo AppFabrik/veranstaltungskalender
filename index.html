@@ -985,7 +985,7 @@ async function applyCalendarSettings(){
 
 function showAdminDashboard(){
  if(!isAdmin()){openAdminLogin();return;}
- closeModal("adminModal");closeModal("adminReviewModal");closeModal("calendarSettingsModal");
+ closeModal("adminModal");closeModal("adminReviewModal");closeModal("adminAllEventsModal");closeModal("calendarSettingsModal");
  document.getElementById("adminDashboardModal").classList.add("open");
  loadDashboardStats();
 }
@@ -1486,6 +1486,7 @@ async function saveCalendarSettings(ev){
               <option value="Feste & Feiern">Feste & Feiern</option>
               <option value="Musik">Musik</option>
               <option value="Vereine">Vereine</option>
+              <option value="Ortschaftsrat">Ortschaftsrat</option>
               <option value="Sonstiges">Sonstiges</option>
             </select>
 
@@ -1869,6 +1870,7 @@ async function saveCalendarSettings(ev){
               <option value="Feste & Feiern">Feste & Feiern</option>
               <option value="Musik">Musik</option>
               <option value="Vereine">Vereine</option>
+              <option value="Ortschaftsrat">Ortschaftsrat</option>
               <option value="Sonstiges">Sonstiges</option>
             </select>
 
@@ -2076,6 +2078,17 @@ async function saveCalendarSettings(ev){
     </div>
   </div>
 </div>
+
+<div class="modal-backdrop" id="adminAllEventsModal">
+  <div class="modal" style="max-width:980px">
+   <div class="modal-header"><h2>🗂 Alle Veranstaltungen verwalten</h2><button class="close" onclick="closeModal('adminAllEventsModal')">×</button></div>
+   <div class="modal-body">
+    <p>Hier findest du alle gespeicherten Veranstaltungen – unabhängig davon, ob sie veröffentlicht, noch zu prüfen oder abgesagt sind.</p>
+    <div id="adminAllEventsList"><p>Veranstaltungen werden geladen …</p></div>
+    <div class="admin-actions"><button type="button" class="btn light" onclick="closeModal('adminAllEventsModal');showAdminDashboard()">Zurück zur Übersicht</button><button type="button" class="btn" onclick="closeModal('adminAllEventsModal');openAdminNew()">＋ Neue Veranstaltung</button></div>
+   </div>
+  </div>
+ </div>
 
 <div
   class="toast"
@@ -3412,6 +3425,29 @@ function openAdminLogin(){if(isAdmin()){showAdminDashboard();return;}document.ge
 async function loginAdmin(){const email=document.getElementById("adminEmail").value.trim(),password=document.getElementById("adminCode").value;if(!email||!password){showToast("Bitte E-Mail-Adresse und Passwort eingeben.");return;}const button=document.querySelector('#loginModal button.btn');if(button){button.disabled=true;button.textContent="Anmeldung läuft …";}try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;const {data:admin,error:ae}=await db.from("calendar_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin){await db.auth.signOut();throw Error("Dieses Konto ist nicht als Administrator freigeschaltet.");}currentAdmin=data.user;closeModal("loginModal");await loadEvents();showToast("Verwaltungsbereich geöffnet.");showAdminDashboard();}catch(e){console.error(e);showToast(e.message||"Anmeldung fehlgeschlagen.");}finally{if(button){button.disabled=false;button.textContent="Einloggen";}}}
 async function logoutAdmin(){await db.auth.signOut();currentAdmin=null;closeModal("adminModal");await loadEvents();showToast("Sie wurden abgemeldet.");}
 
+async function openAdminAllEvents(){
+  if(!isAdmin()){openAdminLogin();return;}
+  closeModal("adminDashboardModal");closeModal("adminReviewModal");closeModal("adminModal");
+  const modal=document.getElementById("adminAllEventsModal"),list=document.getElementById("adminAllEventsList");
+  modal.classList.add("open");list.innerHTML="<p>Veranstaltungen werden geladen …</p>";
+  try{
+    const {data,error}=await db.from("events").select("id,title,organizer,description,location,start_at,end_at,status,is_cancelled,event_categories(name)").order("start_at",{ascending:true});
+    if(error)throw error;
+    if(!data?.length){list.innerHTML='<div class="empty-state"><p class="empty-state-text">Es sind noch keine Veranstaltungen gespeichert.</p></div>';return;}
+    list.innerHTML=data.map(e=>{
+      const d=e.start_at?new Date(e.start_at):null;
+      const dateText=d&&!Number.isNaN(d.getTime())?d.toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}):"Kein Datum";
+      const status=e.is_cancelled?"Abgesagt":e.status==="published"?"Veröffentlicht":e.status==="pending"?"Zu prüfen":e.status||"Unbekannt";
+      const statusColor=e.is_cancelled?"#b52b43":e.status==="published"?"#315b46":"#8a6531";
+      return '<article class="event-card" style="margin:12px 0;padding:16px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="min-width:0;flex:1"><h3 style="margin:0 0 7px">'+escapeHTML(e.title||"Ohne Titel")+'</h3><p style="margin:4px 0;color:var(--muted)">'+escapeHTML(dateText)+' · '+escapeHTML(e.location||"Kein Ort angegeben")+'</p><p style="margin:4px 0;color:var(--muted)">'+escapeHTML(e.organizer||"")+' · '+escapeHTML(e.event_categories?.name||"")+'</p></div><span style="display:inline-block;padding:6px 9px;border-radius:8px;background:#eee8dc;color:'+statusColor+';font-weight:700;font-size:12px">'+escapeHTML(status)+'</span></div><div class="admin-actions"><button type="button" class="btn" onclick="editEventFromList(\\''+e.id+'\\')">✏️ Bearbeiten</button><button type="button" class="btn danger" onclick="deleteEvent(\\''+e.id+'\\')">🗑️ Löschen</button></div></article>';
+    }).join("");
+  }catch(error){console.error(error);list.innerHTML="<p>Veranstaltungen konnten nicht geladen werden: "+escapeHTML(error.message||"Datenbankfehler")+"</p>";}
+}
+function editEventFromList(id){
+  closeModal("adminAllEventsModal");
+  openAdminEdit(id);
+}
+
 async function openAdminReview(){
   if(!isAdmin()){showToast("Bitte zuerst anmelden.");return;}
   closeModal("adminModal");closeModal("adminDashboardModal");
@@ -3719,7 +3755,11 @@ async function saveEvent(eventSubmit){
       const formData=new FormData();
       formData.append("image",selectedFile,selectedFile.name);
       const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
-      if(error)throw new Error(error.message||"Die Bildbearbeitung ist fehlgeschlagen.");
+      if(error){
+        let detail=error.message||"Die Bildbearbeitung ist fehlgeschlagen.";
+        try{if(error.context&&typeof error.context.json==="function"){const responseBody=await error.context.json();detail=responseBody?.error||responseBody?.message||detail;}}catch{}
+        throw new Error("Bildbearbeitung nicht möglich: "+detail+" (Das Bild wurde noch nicht gespeichert.)");
+      }
       if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
       image=data.image_path;
       document.getElementById("eventImageUrl").value=image;
@@ -4363,6 +4403,7 @@ setInterval(sendHeightToParent, 400);
     <div class="admin-brand"><small>Stadtleben & Termine</small>Heimburg verwalten</div>
     <button class="admin-nav active" onclick="showAdminDashboard()">⌂ Übersicht</button>
     <button class="admin-nav" onclick="openAdminReview()">▤ Einreichungen prüfen</button>
+    <button class="admin-nav" onclick="openAdminAllEvents()">🗂 Veranstaltungen verwalten</button>
     <button class="admin-nav" onclick="openAdminNew()">＋ Veranstaltung anlegen</button>
     <button class="admin-nav" onclick="openCalendarSettings()">⚙ Seiteneinstellungen</button>
     <button class="admin-nav admin-logout" onclick="logoutAdmin()">↪ Abmelden</button>
@@ -4378,6 +4419,7 @@ setInterval(sendHeightToParent, 400);
     <div class="admin-tools">
      <button class="admin-tool" onclick="openAdminReview()"><span class="tool-icon">📥</span><strong>Eingereichte Veranstaltungen</strong><small>Meldungen prüfen, bearbeiten, freigeben oder ablehnen.</small></button>
      <button class="admin-tool" onclick="openAdminNew()"><span class="tool-icon">🗓️</span><strong>Veranstaltung anlegen</strong><small>Neue Termine direkt in den Kalender eintragen.</small></button>
+     <button class="admin-tool" onclick="openAdminAllEvents()"><span class="tool-icon">🗂️</span><strong>Alle Veranstaltungen verwalten</strong><small>Jede gespeicherte Veranstaltung öffnen, bearbeiten oder löschen.</small></button>
      <button class="admin-tool" onclick="openCalendarSettings()"><span class="tool-icon">🎨</span><strong>Seitengestaltung & Inhalte</strong><small>Titel, Beschreibung, Farben, Kontakt und sichtbare Bereiche bearbeiten.</small></button>
      <button class="admin-tool" onclick="loadDashboardStats()"><span class="tool-icon">↻</span><strong>Übersicht aktualisieren</strong><small>Aktuelle Zahlen aus der Datenbank laden.</small></button>
     </div>
