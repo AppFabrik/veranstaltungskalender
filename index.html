@@ -3748,20 +3748,15 @@ async function saveEvent(eventSubmit){
     return;
   }
 
+  let uploadedPath=null;
   try{
     if(selectedFile){
-      if(submitButton){submitButton.disabled=true;submitButton.textContent="🖼️ Bild wird bearbeitet …";}
-      showToast("Das Bild wird automatisch von Schrift befreit. Bitte einen Moment warten.");
-      const formData=new FormData();
-      formData.append("image",selectedFile,selectedFile.name);
-      const {data,error}=await db.functions.invoke("clean-event-image",{body:formData});
-      if(error){
-        let detail=error.message||"Die Bildbearbeitung ist fehlgeschlagen.";
-        try{if(error.context&&typeof error.context.json==="function"){const responseBody=await error.context.json();detail=responseBody?.error||responseBody?.message||detail;}}catch{}
-        throw new Error("Bildbearbeitung nicht möglich: "+detail+" (Das Bild wurde noch nicht gespeichert.)");
-      }
-      if(!data?.image_path)throw new Error(data?.error||"Es wurde kein bearbeitetes Bild zurückgegeben.");
-      image=data.image_path;
+      if(submitButton){submitButton.disabled=true;submitButton.textContent="🖼️ Bild wird hochgeladen …";}
+      const ext=selectedFile.type==="image/jpeg"?"jpg":selectedFile.type==="image/png"?"png":"webp";
+      uploadedPath="events/"+crypto.randomUUID()+"."+ext;
+      const {error:uploadError}=await db.storage.from("event-images").upload(uploadedPath,selectedFile,{contentType:selectedFile.type,upsert:false});
+      if(uploadError)throw uploadError;
+      image=db.storage.from("event-images").getPublicUrl(uploadedPath).data.publicUrl;
       document.getElementById("eventImageUrl").value=image;
     }
 
@@ -3791,6 +3786,7 @@ async function saveEvent(eventSubmit){
     showToast("Veranstaltung gespeichert.");
   }catch(err){
     console.error(err);
+    if(uploadedPath)await db.storage.from("event-images").remove([uploadedPath]);
     showToast("Speichern fehlgeschlagen: "+(err.message||"Datenbankfehler"));
   }finally{
     if(submitButton){submitButton.disabled=false;submitButton.textContent="💾 Veranstaltung speichern";}
