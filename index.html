@@ -528,7 +528,20 @@ async function renderAdmin(){
   }else if(activeAdminTab==="pending"||activeAdminTab==="events"||activeAdminTab==="archive"){
   const list=events.filter(e=>activeAdminTab==="pending"?e.status==="pending":activeAdminTab==="archive"?e.status==="archived":e.status!=="pending"&&e.status!=="archived");
   box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3>'+(activeAdminTab==="pending"?"Eingereichte Vorschläge":activeAdminTab==="archive"?"Archivierte Veranstaltungen":"Veranstaltungen verwalten")+'</h3><div class="admin-sub">'+list.length+' Einträge</div></div>'+(activeAdminTab==="events"?'<button class="btn btn-primary btn-small" id="adminCreateEvent" type="button">＋ Veranstaltung anlegen</button>':'')+'</div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Veranstaltung</th><th>Datum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>'+list.map(e=>'<tr><td><strong>'+esc(e.title)+'</strong><br><span style="color:var(--muted)">'+esc(e.organizer)+'</span></td><td>'+dateFmt(e.start_at)+'</td><td><span class="pill '+esc(e.status)+'">'+({pending:"Zu prüfen",published:"Veröffentlicht",rejected:"Abgelehnt",archived:"Archiviert"}[e.status]||e.status)+'</span></td><td><div class="table-actions">'+(e.status==="pending"?'<button class="btn btn-primary btn-small" data-action="publish" data-id="'+e.id+'">Freigeben</button><button class="btn btn-quiet btn-small" data-action="reject" data-id="'+e.id+'">Ablehnen</button>':e.status==="archived"?'<button class="btn btn-quiet btn-small" data-action="restore" data-id="'+e.id+'">Wiederherstellen</button>':'<button class="btn btn-quiet btn-small" data-action="archive" data-id="'+e.id+'">Archivieren</button>')+'<button class="btn btn-quiet btn-small" data-action="edit" data-id="'+e.id+'">Bearbeiten</button><button class="btn btn-quiet btn-small" data-action="delete" data-id="'+e.id+'">Löschen</button></div></td></tr>').join("")+'</tbody></table></div>';
-  box.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>adminAction(b.dataset.action,b.dataset.id)));const createButton=$("adminCreateEvent");if(createButton)createButton.addEventListener("click",()=>openEventEditor(null));
+  box.onclick=event=>{
+   const button=event.target.closest("button[data-action]");
+   if(!button||!box.contains(button))return;
+   const action=button.dataset.action,eventId=String(button.dataset.id||"");
+   if(action==="edit"){
+    const selectedEvent=events.find(item=>String(item.id)===eventId);
+    if(!selectedEvent){toast("Diese Veranstaltung konnte nicht zugeordnet werden. Bitte lade die Verwaltung neu.");return;}
+    openEventEditor(selectedEvent);
+    return;
+   }
+   adminAction(action,eventId);
+  };
+  const createButton=$("adminCreateEvent");
+  if(createButton)createButton.addEventListener("click",()=>openEventEditor(null));
  }else if(activeAdminTab==="categories"){
   box.innerHTML='<h3>Kategorien verwalten</h3><div class="admin-sub">Kategorien anlegen, umbenennen, farblich kennzeichnen oder aus der öffentlichen Auswahl nehmen.</div><form id="categoryForm"><input type="hidden" id="categoryId"><div class="form-grid"><div class="form-field"><label for="categoryName">Kategoriename</label><input class="form-control" id="categoryName" maxlength="60" required placeholder="z. B. Kultur & Musik"></div><div class="form-field"><label for="categoryColor">Kennfarbe</label><input class="form-control" id="categoryColor" type="color" value="#315b46" style="height:46px;padding:5px"></div><div class="form-field"><label for="categoryOrder">Sortierposition (automatisch)</label><input class="form-control" id="categoryOrder" type="number" value="0" readonly><small class="form-help">Neue Kategorien werden hinten angefügt. Die Reihenfolge änderst du unten mit ↑ und ↓.</small></div><div class="form-field"><label for="categoryDescription">Beschreibung</label><input class="form-control" id="categoryDescription" maxlength="180"></div></div><div class="form-actions"><button type="button" class="btn btn-quiet" id="categoryReset">Leeren</button><button type="submit" class="btn btn-primary" id="categorySave">Kategorie speichern</button></div></form><div style="margin-top:24px" id="categoryAdminList"></div>';
   renderCategoryAdmin();
