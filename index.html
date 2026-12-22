@@ -254,7 +254,7 @@ function renderEvents(){
  if(calendarView==="month"){renderMonthCalendar(list);return}else{$("monthToolbar").classList.add("hidden");$("monthCalendar").classList.add("hidden");$("listLayout").classList.remove("hidden")}
  if(!list.length){$("eventsList").innerHTML='<div class="empty-state"><strong>Im Moment ist hier noch Platz.</strong>Für diese Auswahl gibt es keine passenden Termine. Schau später wieder vorbei oder reiche selbst eine Veranstaltung ein.</div>';return}
  $("eventsList").innerHTML=list.map(e=>{
-  const c=categories.find(x=>x.id===e.category_id),name=e.category_name||e.event_categories?.name||c?.name||"Veranstaltung",color=e.event_categories?.color||c?.color||"#315b46";
+  const c=categories.find(x=>x.id===e.category_id)||categories.find(x=>x.slug===e.category_slug)||categories.find(x=>x.name===e.category_name),name=e.category_name||e.event_categories?.name||c?.name||"Veranstaltung",color=c?.color||e.event_categories?.color||e.category_color||"#315b46";
   const d=new Date(e.start_at);
   const imageUrl=e.image_path?( /^https?:\/\//i.test(e.image_path)?e.image_path:db.storage.from("event-images").getPublicUrl(e.image_path).data.publicUrl):null;
   const thumb=imageUrl?'<img class="event-thumb" src="'+esc(imageUrl)+'" alt="" loading="lazy">':'<span class="event-thumb-empty" aria-hidden="true">✦</span>';
