@@ -42,6 +42,17 @@ html.calendar-embed,html.calendar-embed body{background:transparent!important}
 html.calendar-embed .topline{display:none}
 html.calendar-embed header{background:transparent;border-bottom-color:rgba(24,60,50,.12);backdrop-filter:none}
 html.calendar-embed .hero:after{opacity:.35}
+
+/* Mobile: Veranstaltungskarten gegen Textüberlauf absichern */
+@media(max-width:650px){
+ .event-card{grid-template-columns:52px 76px minmax(0,1fr) 30px;gap:8px;min-width:0}
+ .event-card>span:nth-child(3){min-width:0;max-width:100%}
+ .event-card h3,.event-card p{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
+ .event-card .event-meta{min-width:0;max-width:100%;gap:5px;line-height:1.35}
+ .event-card .event-meta>span{min-width:0}
+ .event-arrow{justify-self:end;flex-shrink:0}
+}
+
 </style>
 </head>
 <body>
