@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>if(new URLSearchParams(location.search).get("embed")==="1")document.documentElement.classList.add("calendar-embed");</script>
+<script>const embedMode=new URLSearchParams(location.search).get("embed");if(embedMode==="1")document.documentElement.classList.add("calendar-embed");if(embedMode==="homepage")document.documentElement.classList.add("calendar-homepage");</script>
 <style>
 :root{--forest:#183c32;--forest-2:#244f42;--cream:#f5f2e9;--paper:#fffdf8;--ink:#202a25;--muted:#718078;--line:#e4e6dc;--orange:#d98a50;--orange-light:#f5e4d4;--shadow:0 18px 55px rgba(25,49,39,.09);--radius:22px}
 *{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--ink);font-family:"DM Sans",sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}.shell{width:min(1180px,calc(100% - 44px));margin:auto}
@@ -42,6 +42,34 @@ html.calendar-embed,html.calendar-embed body{background:transparent!important}
 html.calendar-embed .topline{display:none}
 html.calendar-embed header{background:transparent;border-bottom-color:rgba(24,60,50,.12);backdrop-filter:none}
 html.calendar-embed .hero:after{opacity:.35}
+html.calendar-homepage,html.calendar-homepage body{background:transparent!important}
+html.calendar-homepage body{margin:0;padding:0}
+html.calendar-homepage body>:not(#homepageCalendar):not(#detailModal):not(#toast){display:none!important}
+.homepage-calendar{width:100%;margin:0;padding:0;font-family:"DM Sans",sans-serif;color:var(--ink)}
+.homepage-card{overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:17px;box-shadow:0 8px 24px rgba(25,49,39,.07)}
+.homepage-cover{height:112px;position:relative;overflow:hidden;background:linear-gradient(125deg,#183c32,#426b55 65%,#d98a50)}
+.homepage-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.homepage-cover:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(13,39,30,.76),rgba(13,39,30,.12))}
+.homepage-cover-copy{position:absolute;z-index:1;left:15px;right:12px;bottom:13px;color:#fff}
+.homepage-cover-copy span{display:block;font-size:9px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:#f1d0ad;margin-bottom:4px}
+.homepage-cover-copy strong{display:block;font:800 19px/1.12 Manrope,sans-serif;letter-spacing:-.5px}
+.homepage-content{padding:12px 14px 13px}
+.homepage-list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:var(--forest)}
+.homepage-list-head strong{font:800 12px Manrope,sans-serif}
+.homepage-list-head span{font-size:10px;color:var(--muted)}
+.homepage-event{width:100%;display:grid;grid-template-columns:43px minmax(0,1fr) 17px;gap:9px;align-items:center;padding:9px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:inherit}
+.homepage-event:last-child{border-bottom:0}
+.homepage-event:hover .homepage-event-title{color:var(--orange)}
+.homepage-date{border-radius:9px;background:#edf1e9;color:var(--forest);text-align:center;padding:6px 2px}
+.homepage-date strong{display:block;font:800 19px/1 Manrope,sans-serif}
+.homepage-date span{display:block;margin-top:4px;font-size:8px;font-weight:800;letter-spacing:1px}
+.homepage-event-info{min-width:0}
+.homepage-event-title{display:block;font:700 12px/1.3 Manrope,sans-serif;color:var(--forest);overflow-wrap:anywhere}
+.homepage-event-meta{display:block;margin-top:4px;font-size:10px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+.homepage-event-arrow{color:#a1aaa2;font-size:18px;text-align:right}
+.homepage-empty{padding:14px 0;font-size:11px;line-height:1.5;color:var(--muted)}
+.homepage-all{display:flex;align-items:center;justify-content:center;margin-top:9px;padding:10px 12px;border-radius:10px;background:#edf1e9;color:var(--forest);font-size:11px;font-weight:800;text-align:center}
+.homepage-all:hover{background:#e2e9df}
 
 /* Mobile: Veranstaltungskarten gegen Textüberlauf absichern */
 @media(max-width:650px){
@@ -56,6 +84,7 @@ html.calendar-embed .hero:after{opacity:.35}
 </style>
 </head>
 <body>
+<div id="homepageCalendar" class="homepage-calendar" hidden><article class="homepage-card"><div class="homepage-cover" id="homepageCover"><img id="homepageCoverImage" alt="Heimburg und Veranstaltungen" hidden><div class="homepage-cover-copy"><span>Heimburg · Harz</span><strong>Veranstaltungen</strong></div></div><div class="homepage-content"><div class="homepage-list-head"><strong>Demnächst in Heimburg</strong><span id="homepageCount">Termine</span></div><div id="homepageEvents"><div class="homepage-empty">Veranstaltungen werden geladen …</div></div><a class="homepage-all" href="https://appfabrik.github.io/veranstaltungskalender/" target="_blank" rel="noopener noreferrer">Alle Veranstaltungen ansehen&nbsp; →</a></div></article></div>
 <div class="topline"></div>
 <header><div class="shell nav">
 <a class="brand" href="#" aria-label="Heimburg Veranstaltungskalender">
@@ -138,6 +167,7 @@ const SUPABASE_KEY="sb_publishable_USHEG20lcVf54KhXjOYpDw_zlMSegyj";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let categories=[],events=[],currentAdmin=null,activeAdminTab="overview",settings={},calendarView="list",calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),submitterPushSubscription=null;
 const $=id=>document.getElementById(id);
+const homepageMode=new URLSearchParams(location.search).get("embed")==="homepage";
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function safeHttpUrl(value){try{const u=new URL(String(value||""));return u.protocol==="https:"||u.protocol==="http:"?u.href:null;}catch(_){return null;}}
 const dateFmt=value=>new Intl.DateTimeFormat("de-DE",{weekday:"short",day:"2-digit",month:"long",year:"numeric"}).format(new Date(value));
@@ -239,7 +269,25 @@ async function loadEvents(){
  const {data,error}=await query;
  if(error)throw error;events=data||[];renderEvents();
 }
+function renderHomepageCalendar(){
+ const now=Date.now();
+ const upcoming=events.filter(e=>!e.is_cancelled&&new Date(e.end_at||e.start_at).getTime()>=now).sort((a,b)=>new Date(a.start_at)-new Date(b.start_at));
+ const shown=upcoming.slice(0,4);
+ $("homepageCount").textContent=upcoming.length+" "+(upcoming.length===1?"Termin":"Termine");
+ let cover=settings.site_identity?.heroImage||"";
+ if(cover&&!/^https?:\/\//i.test(cover))cover=db.storage.from("event-images").getPublicUrl(cover).data.publicUrl;
+ if(!cover){const firstWithImage=shown.find(e=>e.image_path);if(firstWithImage)cover=/^https?:\/\//i.test(firstWithImage.image_path)?firstWithImage.image_path:db.storage.from("event-images").getPublicUrl(firstWithImage.image_path).data.publicUrl;}
+ const coverImage=$("homepageCoverImage");
+ if(cover){coverImage.src=cover;coverImage.hidden=false;}else{coverImage.removeAttribute("src");coverImage.hidden=true;}
+ if(!shown.length){$("homepageEvents").innerHTML='<div class="homepage-empty">Aktuell sind keine kommenden Veranstaltungen eingetragen. Schau bald wieder vorbei!</div>';}
+ else{
+  $("homepageEvents").innerHTML=shown.map(e=>{const d=new Date(e.start_at),when=timeFmt(e.start_at)+" Uhr"+(e.location?" · "+e.location:"");return '<button class="homepage-event" type="button" data-home-event="'+esc(e.id)+'"><span class="homepage-date"><strong>'+d.getDate()+'</strong><span>'+monthFmt(e.start_at)+'</span></span><span class="homepage-event-info"><span class="homepage-event-title">'+esc(e.title)+'</span><span class="homepage-event-meta">'+esc(when)+'</span></span><span class="homepage-event-arrow">›</span></button>';}).join("");
+  $("homepageEvents").querySelectorAll("[data-home-event]").forEach(b=>b.addEventListener("click",()=>showDetail(b.dataset.homeEvent)));
+ }
+ $("homepageCalendar").hidden=false;
+}
 function renderEvents(){
+ if(homepageMode){renderHomepageCalendar();return;}
  const search=$("searchInput").value.trim().toLocaleLowerCase("de");
  const cat=$("categoryFilter").value,period=$("periodFilter").value;
  const selectedCategory=categories.find(x=>x.id===cat);
@@ -732,7 +780,7 @@ function applyIdentity(){const i=settings.site_identity;if(!i)return;document.ti
 async function loadSettings(){const {data,error}=await db.from("calendar_settings").select("key,value").eq("is_public",true);if(error)return;for(const row of data||[])settings[row.key]=row.value;applyIdentity()}
 async function init(){
  try{$("heroDay").textContent=String(new Date().getFullYear());await loadCategories();await restoreSession();await loadSettings();await loadEvents();await refreshPublicPushButton();const sharedEventId=new URLSearchParams(location.search).get("event");if(sharedEventId&&events.some(item=>item.id===sharedEventId))showDetail(sharedEventId);}
- catch(err){console.error(err);$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
+ catch(err){console.error(err);if(homepageMode){$("homepageCalendar").hidden=false;$("homepageEvents").innerHTML='<div class="homepage-empty">Die Termine konnten gerade nicht geladen werden. Bitte versuche es später erneut.</div>';return;}$("eventsList").innerHTML='<div class="empty-state"><strong>Der Kalender ist gerade nicht erreichbar.</strong>Bitte lade die Seite später erneut. ('+esc(err.message||"Verbindungsfehler")+')</div>'}
 }
 init();
 
