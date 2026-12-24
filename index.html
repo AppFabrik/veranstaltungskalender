@@ -264,8 +264,9 @@ async function loadPublicArchive(){
  finally{button.disabled=false;}
 }
 async function loadEvents(){
- const source=currentAdmin?"events":"public_events";
- let query=db.from(source).select(currentAdmin?"*,event_categories(name,color)":"*").order("start_at",{ascending:true});
+ const useAdminData=!homepageMode&&!!currentAdmin;
+ const source=useAdminData?"events":"public_events";
+ let query=db.from(source).select(useAdminData?"*,event_categories(name,color)":"*").order("start_at",{ascending:true});
  const {data,error}=await query;
  if(error)throw error;events=data||[];renderEvents();
 }
