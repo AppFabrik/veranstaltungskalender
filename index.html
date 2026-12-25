@@ -273,7 +273,7 @@ async function loadEvents(){
 function renderHomepageCalendar(){
  const now=Date.now();
  const upcoming=events.filter(e=>!e.is_cancelled&&new Date(e.end_at||e.start_at).getTime()>=now).sort((a,b)=>new Date(a.start_at)-new Date(b.start_at));
- const shown=upcoming.slice(0,4);
+ const shown=upcoming.slice(0,3);
  $("homepageCount").textContent=upcoming.length+" "+(upcoming.length===1?"Termin":"Termine");
  let cover=settings.site_identity?.heroImage||"";
  if(cover&&!/^https?:\/\//i.test(cover))cover=db.storage.from("event-images").getPublicUrl(cover).data.publicUrl;
