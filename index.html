@@ -46,6 +46,17 @@ html.calendar-homepage,html.calendar-homepage body{background:transparent!import
 html.calendar-homepage body{margin:0;padding:0}
 html.calendar-homepage body>:not(#homepageCalendar):not(#detailModal):not(#toast){display:none!important}
 .homepage-calendar{width:100%;margin:0;padding:0;font-family:"DM Sans",sans-serif;color:var(--ink)}
+html.calendar-homepage,html.calendar-homepage body{width:100%;max-width:100%;overflow-x:hidden}
+.homepage-calendar{height:100vh;min-height:250px;overflow:hidden}
+.homepage-card{width:100%;max-width:100%;height:100%;display:flex;flex-direction:column;border-radius:0;box-shadow:none;border:0;background:transparent}
+.homepage-titlebar{position:sticky;top:0;z-index:5;flex:0 0 auto;min-height:48px;display:flex;align-items:center;padding:11px 16px;background:#07552d;color:#fff;font:700 15px/1.2 Manrope,sans-serif;box-shadow:0 2px 7px rgba(16,45,27,.12)}
+.homepage-cover{display:none!important}
+.homepage-content{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 12px 12px;background:var(--paper)}
+.homepage-list-head{margin-bottom:5px}
+.homepage-event{min-width:0;grid-template-columns:40px minmax(0,1fr) 12px;gap:8px}
+.homepage-event-info,.homepage-event-title,.homepage-event-meta{min-width:0;overflow-wrap:anywhere;word-break:normal}
+.homepage-all{margin-top:7px}
+
 .homepage-card{overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:17px;box-shadow:0 8px 24px rgba(25,49,39,.07)}
 .homepage-cover{height:112px;position:relative;overflow:hidden;background:linear-gradient(125deg,#183c32,#426b55 65%,#d98a50)}
 .homepage-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -84,7 +95,7 @@ html.calendar-homepage body>:not(#homepageCalendar):not(#detailModal):not(#toast
 </style>
 </head>
 <body>
-<div id="homepageCalendar" class="homepage-calendar" hidden><article class="homepage-card"><div class="homepage-cover" id="homepageCover"><img id="homepageCoverImage" alt="Heimburg und Veranstaltungen" hidden><div class="homepage-cover-copy"><span>Heimburg · Harz</span><strong>Veranstaltungen</strong></div></div><div class="homepage-content"><div class="homepage-list-head"><strong>Demnächst in Heimburg</strong><span id="homepageCount">Termine</span></div><div id="homepageEvents"><div class="homepage-empty">Veranstaltungen werden geladen …</div></div><a class="homepage-all" href="https://appfabrik.github.io/veranstaltungskalender/" target="_blank" rel="noopener noreferrer">Alle Veranstaltungen ansehen&nbsp; →</a></div></article></div>
+<div id="homepageCalendar" class="homepage-calendar" hidden><article class="homepage-card"><div class="homepage-titlebar">Veranstaltungen</div><div class="homepage-cover" id="homepageCover"><img id="homepageCoverImage" alt="Heimburg und Veranstaltungen" hidden><div class="homepage-cover-copy"><span>Heimburg · Harz</span><strong>Veranstaltungen</strong></div></div><div class="homepage-content"><div class="homepage-list-head"><strong>Demnächst in Heimburg</strong><span id="homepageCount">Termine</span></div><div id="homepageEvents"><div class="homepage-empty">Veranstaltungen werden geladen …</div></div><a class="homepage-all" href="https://appfabrik.github.io/veranstaltungskalender/" target="_blank" rel="noopener noreferrer">Alle Veranstaltungen ansehen&nbsp; →</a></div></article></div>
 <div class="topline"></div>
 <header><div class="shell nav">
 <a class="brand" href="#" aria-label="Heimburg Veranstaltungskalender">
